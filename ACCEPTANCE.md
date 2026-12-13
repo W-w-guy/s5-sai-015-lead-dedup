@@ -24,7 +24,14 @@ python tools/bench_pg.py --dsn <PG16 连接串> --samples 200 --fresh
 
 复核命令：`python verify.py --no-pg`（Windows）／`DEDUP_PG_DSN="postgresql://postgres:e2e@127.0.0.1:5432/dedup" python3 verify.py`（Ubuntu）
 
-实际输出原文：
+实际输出原文（一、pytest 参数化用例，每条一种名称变体写法）：
+tests/test_dedup.py::test_normalize_pairs[...-True]   × 5 条同名变体写法，参数化期望全 True
+tests/test_dedup.py::test_normalize_pairs[...-False] × 1 条不同企业，期望 False（归一后仍不同）
+tests/test_metrics.py::test_over_norm_rate_handcalc   ← 手算 over_norm_rate 必须为 0
+以上全部 PASSED，全量 36 passed（逐字原文含转义字符，见 logs/pytest_win.log）
+（完整日志见随包 `logs/pytest_win.log`，36 passed）
+
+实际输出原文（二、verify.py 的逐条断言）：
 [PASS] [AC1] 测试集恰 50 对 | 50
 [PASS] [AC1] 其中同名变体恰 20 对 | same_variant=20 different=15 near=10 identical=5
 [PASS] [AC1] 20 对同名变体全部判为归一名相同
@@ -41,7 +48,14 @@ python tools/bench_pg.py --dsn <PG16 连接串> --samples 200 --fresh
 
 复核命令：`python verify.py --no-pg`
 
-实际输出原文：
+实际输出原文（一、pytest 的测试断言，原文点名「测试断言」即指此；`tests/test_dedup.py::test_needs_ai_false_when_exact_exists` 里就是 `assert llm.calls == 0`）：
+tests/test_dedup.py::test_needs_ai_false_when_exact_exists   ← 内部即 assert llm.calls == 0（精确命中不调模型）
+tests/test_dedup.py::test_needs_ai_true_for_fuzzy_only       ← 反向对照 assert llm.calls > 0（模糊命中才调模型）
+tests/test_dedup.py::test_exact_credit_code                  ← assert 命中 match_rules 含 exact_credit_code 且标 exact
+三条均 PASSED，全量 36 passed in 1.48s（逐字原文含转义字符，见 logs/pytest_win.log）
+（完整日志见随包 `logs/pytest_win.log`）
+
+实际输出原文（二、verify.py 的逐条断言）：
 [PASS] [AC2] 信用代码相同的 L2 被召回 | ['L2']
 [PASS] [AC2] L2 的 match_rules 含 exact_credit_code | ['exact_credit_code']
 [PASS] [AC2] L2 被标为 exact
