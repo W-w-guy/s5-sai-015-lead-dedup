@@ -35,7 +35,7 @@ LEADS = os.path.join(HERE, "data", "leads_10000.jsonl")
 
 def chk(name, ok, detail=""):
     F.append((name, bool(ok), detail))
-    print(("[ OK ]" if ok else "[FAIL]"), name, ("| " + str(detail)) if detail else "")
+    print(("[PASS]" if ok else "[FAIL]"), name, ("| " + str(detail)) if detail else "")
 
 
 def load_jsonl(p):
@@ -115,6 +115,35 @@ def run_all(no_pg=False, inject_failure=False):
     c3 = R.find_duplicate_candidates("L1", st3)
     chk("AC2 已删除（deleted_at 非空）的线索不被召回",
         not [c for c in c3 if c["candidate_id"] == "L2"], [c["candidate_id"] for c in c3])
+
+    # ============ AC1/AC2 点名的两个口径指标（metrics.py 已实现，此前 verify 从未调用）============
+    # ★ 2026-12-13 补：AC1 原文点名 over_norm_rate 0.0000、AC2 原文点名 exact_precision 3/3，
+    #   而 metrics.py 里两个函数写好了却没有任何断言调用它们 —— 属于「AC 点名的指标没人测」。
+    from dedup import metrics as M
+    onr = M.over_norm_rate(pairs, N.normalize_name)
+    chk("AC1 over_norm_rate 必须为 0（不该相同却被归一成相同的比例）",
+        onr["value"] == 0.0, "over_norm_rate=%.4f（反向样本 %d 对，误判 %d 对）"
+        % (onr["value"], onr["total"], onr["bad"]))
+    # 用真实召回结果构造 (gold_exact, pred_exact) 对
+    # 复用 AC2 段已构造的 leads/st（L1/L2/L3 手写三条），不另行从 LEADS 取样
+    ex_cases = []
+    for src in ["L1", "L2", "L3"]:
+        cands = R.find_duplicate_candidates(src, st)
+        # 手写金标：L1<->L2 信用代码相同，这种关系是**对称**的（对 L2 而言 L1 也是精确命中），
+        # 只写单向会让 L2 那例被误判成「不该 exact 却 exact」——金标本身错，不是逻辑错。
+        gold = {"L1": "L2", "L2": "L1"}
+        pred = {c["candidate_id"] for c in cands if c.get("exact")}
+        ex_cases.append({"gold_exact": gold.get(src) is not None,
+                         "pred_exact": bool(pred & {gold[src]}) if src in gold else bool(pred)})
+    ep = M.exact_precision(ex_cases)
+    chk("AC2 exact_precision 恰为 1.00（3 例精确/非精确判定全对）",
+        ep["value"] == 1.0, "exact_precision=%.4f（%d/%d）" % (ep["value"], ep["ok"], ep["total"]))
+    # 反证：把金标故意改坏一条，精确率必须掉下来（证明这条断言有判别力）
+    broken = [dict(c) for c in ex_cases]
+    broken[0]["gold_exact"] = not broken[0]["gold_exact"]
+    chk("AC2 反证：金标改坏一条后 exact_precision 必须 < 1.0（证明断言不是恒真）",
+        M.exact_precision(broken)["value"] < 1.0,
+        "改坏后=%.4f（原=%.4f）" % (M.exact_precision(broken)["value"], ep["value"]))
 
     # ============ AC3：10000 条上 P95 < 300ms + EXPLAIN ============
     lds = load_jsonl(LEADS)
@@ -198,8 +227,14 @@ def run_all(no_pg=False, inject_failure=False):
     # ★ 2026-12-13 补：此前 verify 没有 PII 断言，而 DATA_PROVENANCE 里要写「命中 0」——
     #   那是没有断言支撑的声明。#2835 实测过这条：Windows 侧一片绿，Ubuntu 侧单独扫才
     #   发现邮箱正则把 Python 装饰器串误判（假阳性）。所以这里补三段 + 一条反证。
-    EXT = {".py", ".md", ".csv", ".txt", ".json", ".yml", ".yaml", ".ini", ".html", ".sql"}
-    SKIP_DIRS = {"__pycache__", ".pytest_cache", ".git", "_pgdata"}
+    # ★ 2026-12-13 修：扫描范围必须与打包规则一致（同一份 SKIP_DIRS + 下划线前缀排除），
+    #   否则 scanned 会大于包内文件数，"scanned=43 hits=0" 这类声明就是假的（板上 C01 判据）。
+    #   .jsonl 必须纳入：data/ 下 3 个数据文件正是最该扫的。
+    EXT = {".py", ".md", ".csv", ".txt", ".json", ".jsonl", ".yml", ".yaml",
+           ".ini", ".html", ".sql", ".toml", ".cfg"}
+    SKIP_DIRS = {"__pycache__", ".pytest_cache", ".git", "_pgdata", "prop", "reports",
+                 "report", "dist"}
+    KEEP_NAMES = {"__init__.py", "__main__.py"}
     PAT = [
         ("手机号", re.compile(r"(?<![0-9A-Fa-f])1[3-9]\d{9}(?![0-9A-Fa-f])")),
         # local part 至少 2 字符 + TLD 2~24 位纯字母，避免把 n@pytest.mark 当邮箱
@@ -211,11 +246,13 @@ def run_all(no_pg=False, inject_failure=False):
     ]
     scanned, hits = 0, []
     for dp, dns, fns in os.walk(HERE):
-        dns[:] = [d for d in dns if d not in SKIP_DIRS]
-        for fn in fns:
+        dns[:] = [x for x in dns if x not in SKIP_DIRS and not x.startswith("_")]
+        for fn in sorted(fns):
             if os.path.splitext(fn)[1].lower() not in EXT:
                 continue
             if fn in ("SHA256SUMS.txt",):
+                continue
+            if fn.startswith("_") and fn not in KEEP_NAMES:
                 continue
             fp = os.path.join(dp, fn)
             scanned += 1
@@ -258,15 +295,20 @@ def run_all(no_pg=False, inject_failure=False):
 
 def self_test():
     print("=== 反向自测 ===")
-    a = subprocess.run([sys.executable, os.path.abspath(__file__)], capture_output=True,
+    # ★ 2026-12-13 修：子进程必须继承 --no-pg。
+    #   否则在「没有 PG 也没有 reports/ 的全新解压目录」里，正常那次会因 PG 段
+    #   报「缺 reports/bench_pg.json」而 rc=1，自测把自己判成失败 ——
+    #   看起来像断言坏了，实际是自测没带上运行模式。
+    inherit = ["--no-pg"] if "--no-pg" in sys.argv else []
+    a = subprocess.run([sys.executable, os.path.abspath(__file__)] + inherit, capture_output=True,
                        cwd=HERE, text=True, encoding="utf-8", errors="replace")
     good = a.returncode == 0
-    print("[ OK ] 正常检查 rc=0" if good else "[FAIL] 正常检查 rc=%d" % a.returncode)
-    b = subprocess.run([sys.executable, os.path.abspath(__file__), "--inject-failure"],
+    print("[PASS] 正常检查 rc=0" if good else "[FAIL] 正常检查 rc=%d" % a.returncode)
+    b = subprocess.run([sys.executable, os.path.abspath(__file__), "--inject-failure"] + inherit,
                        capture_output=True, cwd=HERE, text=True,
                        encoding="utf-8", errors="replace")
     bad = b.returncode == 1
-    print("[ OK ] 注入失败后 rc=1" if bad else "[FAIL] 注入失败后 rc=%d" % b.returncode)
+    print("[PASS] 注入失败后 rc=1" if bad else "[FAIL] 注入失败后 rc=%d" % b.returncode)
     print("\nSELF-TEST %s" % ("PASS（断言不是摆设）" if (good and bad) else "FAIL"))
     return 0 if (good and bad) else 1
 

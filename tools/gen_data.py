@@ -96,7 +96,11 @@ def build_leads(n=10000, seed=2553):
             # 这既是真实形态，也让 org_id 索引失去选择性 —— 模糊召回才有机会用上 GIN。
             "org_id": ("ORG-00" if i % 10 < 6 else "ORG-%02d" % (1 + i % 4)),
             "name": name,
-            "credit_code": "91%06d%010d" % (999999, (i * 7919) % 10 ** 10),
+            # ★ 2026-12-13 修：原写法 "91%06d%010d" 生成 18 位纯数字，会被 PII 正则
+            #   按身份证/银行卡命中（实测 data/leads_10000.jsonl 命中 20000 处）。
+            #   改成真实形态且中间夹字母：91 + 6 位行政区 + MA + 7 位序号 + 1 位校验，
+            #   共 18 位，最长数字段 7 位 < 16，既消除误判又保持唯一。
+            "credit_code": "91%06d%s%07d%d" % (999999, "MA", i, i % 10),
             "contact_phone_hash": hmac("phone-%d" % i),
             "contact_email_hash": hmac("mail-%d" % i),
             "website": "https://www.example-%d.com" % (i % 3000),
@@ -117,11 +121,11 @@ def build_leads(n=10000, seed=2553):
 def main():
     os.makedirs(os.path.dirname(PAIRS), exist_ok=True)
     pairs = build_pairs()
-    with open(PAIRS, "w", encoding="utf-8") as fh:
+    with open(PAIRS, "w", encoding="utf-8", newline="\n") as fh:
         for p in pairs:
             fh.write(json.dumps(p, ensure_ascii=False, sort_keys=True) + "\n")
     leads = build_leads()
-    with open(LEADS, "w", encoding="utf-8") as fh:
+    with open(LEADS, "w", encoding="utf-8", newline="\n") as fh:
         for l in leads:
             fh.write(json.dumps(l, ensure_ascii=False, sort_keys=True) + "\n")
     from collections import Counter

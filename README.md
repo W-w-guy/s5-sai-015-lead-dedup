@@ -20,7 +20,7 @@ data/name_pairs.jsonl        50 对（同名变体 20 / 不同 15 / 近名 10 / 
 data/leads_10000.jsonl       10000 条虚构线索
 reports/bench_pg.json         PG 压测记录
 reports/explain_fuzzy.txt     真实 EXPLAIN（三段）
-verify_2553.py        3 条 AC + 保密项共 30 项断言（含 --self-test 反向自测）
+verify_2553.py        3 条 AC + 保密项共 26 项断言（Windows，跳过 PG 段）/ 33 项（Ubuntu 全量），含 --self-test 反向自测
 tests/                36 个 pytest
 ```
 
@@ -31,8 +31,10 @@ python -m dedup --break-normalize --tag bad         # 破坏开关，rc=1
 python tools/bench.py --samples 200                 # 内存后端 P95
 python tools/bench_pg.py --dsn postgresql://... --samples 200 --fresh   # PG + EXPLAIN
 python -m pytest tests -q                           # 36 项
-python verify_2553.py                               # 30 项断言（AC1 6 / AC2 9 / AC3 9 / 保密 3）
-python verify_2553.py --self-test                   # 反向自测
+python verify_2553.py                               # 26 项断言（AC1 7 / AC2 11 / AC3 2 / 保密 3 / 其他 3；PG 段 7 条需真库）
+python verify_2553.py --self-test                   # 反向自测（有 PG 时）
+python verify_2553.py --self-test --no-pg             # 反向自测（无 PG 的机器必须带 --no-pg，
+                                                     # 否则正常那次会因缺 reports/bench_pg.json 判失败）
 ```
 
 ## 实测
@@ -88,7 +90,7 @@ org_id 索引选择性太好，planner 永远不选 GIN —— 测不出真实�
 ## 关于 P95 与 GIN 索引（容易被误读，单独说明）
 
 10000 行的小表上，带 org 过滤的模糊查询经常被 planner 判给 `Seq Scan` —— org 过滤后只剩
-几十~几百行，索引 + recheck 的成本并不比全表扫低。实测（Ubuntu / PG 16.16 / 200 样本）：
+几十~几百行，索引 + recheck 的成本并不比全表扫低。实测（Ubuntu / PG 16.15 / 200 样本）：
 
 | 段 | 计划 | Execution Time |
 | --- | --- | --- |

@@ -22,7 +22,9 @@ KEEP_NAMES = {"__init__.py", "__main__.py"}
 SKIP_FILES = {"SHA256SUMS.txt", ".gitattributes", ".gitignore"}  # git 专用，不进交付包
 SUMS_SKIP_DIRS = {"report", "reports"}
 FIXED_DT = (2026, 1, 1, 0, 0, 0)
-TEXT_EXT = {".py", ".md", ".csv", ".txt", ".json", ".yml", ".yaml", ".ini", ".sql", ".html", ".cfg"}
+# .jsonl 必须在内：data/*.jsonl 是交付数据，买家 clone 后同样受 CRLF 影响
+TEXT_EXT = {".py", ".md", ".csv", ".txt", ".json", ".jsonl", ".yml", ".yaml",
+            ".ini", ".sql", ".html", ".cfg", ".toml", ".sh"}
 
 
 def sha(path):
@@ -61,7 +63,9 @@ def build(root, zip_path):
     # 打包前查 CR：文本文件必须纯 LF，否则 Linux clone 后 sha256sum -c 会 FAILED
     bad_cr = []
     for fp, rel in items:
-        if os.path.splitext(fp)[1].lower() in TEXT_EXT and b"\r\n" in open(fp, "rb").read():
+        # 查任意 CR（不只是 \r\n）：孤立 \r 同样让 Linux 侧内容不一致，
+        # 且常由「文档里写 \r 说明」手误产生（本次 CROSS_PLATFORM.md 就踩到）
+        if os.path.splitext(fp)[1].lower() in TEXT_EXT and b"\r" in open(fp, "rb").read():
             bad_cr.append(rel)
     if bad_cr:
         print("含 CR 的文本文件（先转 LF）：", bad_cr)

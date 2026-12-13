@@ -8,7 +8,7 @@
 
 ```
 python --version                       # Python 3.11.7
-python verify_2553.py                  # TOTAL 30, PASS 30, FAIL 0
+python verify_2553.py                  # TOTAL 33, PASS 33, FAIL 0
 python verify_2553.py --self-test       # 注入失败必须 rc=1（断言不是摆设）
 python -m pytest tests -q              # 36 passed
 python tools/bench_pg.py --dsn <PG16> --samples 200 --fresh   # P95 52.97ms
@@ -29,6 +29,7 @@ python tools/bench_pg.py --dsn <PG16> --samples 200 --fresh   # P95 52.97ms
 [PASS] AC1 反向：15 对不同企业归一后仍不同（防归一过度） 
 [PASS] AC1 归一名不得为空（防『删空即相同』） 
 [PASS] AC1 单子点名样例「示例科技（华东）有限公司」与「示例科技有限公司」归一相同 | 示例科技
+[PASS] AC1 over_norm_rate 必须为 0（不该相同却被归一成相同的比例） | over_norm_rate=0.0000（反向样本 25 对，误判 0 对）
 
 ## AC2
 
@@ -47,7 +48,9 @@ python tools/bench_pg.py --dsn <PG16> --samples 200 --fresh   # P95 52.97ms
 [PASS] AC2 反向：模糊命中且无精确命中 -> needs_ai=True | [('M2', 0.6)]
 [PASS] AC2 反向：needs_ai 的候选会调用模型（>0） | 1
 [PASS] AC2 needs_ai 的相似度落在 0.6~0.9 | [0.6]
-[PASS] AC2 已删除（deleted_at 非空）的线索不被召回 
+[PASS] AC2 已删除（deleted_at 非空）的线索不被召回
+[PASS] AC2 exact_precision 恰为 1.00（3 例精确/非精确判定全对） | exact_precision=1.0000（3/3）
+[PASS] AC2 反证：金标改坏一条后 exact_precision 必须 < 1.0（证明断言不是恒真） | 改坏后=0.6667（原=1.0000） 
 
 ## AC3
 
@@ -55,12 +58,14 @@ python tools/bench_pg.py --dsn <PG16> --samples 200 --fresh   # P95 52.97ms
 
 判定方式：在 10000 条虚构线索数据上单次召回 P95 低于 300 毫秒、附 EXPLAIN 与压测记录——两条互不依赖的验证路径：一是内存后端压测（不依赖数据库），二是 PostgreSQL + pg_trgm 后端压测（真库、真 GIN 索引），两个后端的 P95 都要低于 300ms；全称逐对象——200 个样本逐次计时后取分位数，10 个层级（p50/p95/p99/max/mean）逐个打印；压边界——先断言压测数据恰为 10000 条，不足即判失败；反向对照——EXPLAIN 必须解析出真实的索引节点行（`Bitmap Index Scan on idx_dedup_subject_norm_trgm`），只匹配字符串出现不算。
 
-复核命令：`python tools/bench_pg.py --dsn "postgresql://postgres@127.0.0.1:55432/dedup2553" --samples 200 --fresh && python verify_2553.py`
+复核命令（两个平台各一条，读数分别来自这两条）：
+- Windows（内存后端，不依赖数据库）：`python verify_2553.py --no-pg`
+- Ubuntu（真 PostgreSQL 16.15 + pg_trgm 1.6）：`DEDUP_PG_DSN="postgresql://postgres:e2e@127.0.0.1:5432/dedup" python3 verify_2553.py`
 
-实际输出原文：
+实际输出原文（Ubuntu 全量日志 `logs/ubuntu_verify.log`，随包提供，30 条一轮跑完）：
 [PASS] AC3 压测数据恰 10000 条线索 | 10000
-[PASS] AC3 内存后端 P95 < 300ms | 100.35 ms（200 样本）
-[PASS] AC3 PostgreSQL + pg_trgm 后端 P95 < 300ms | 52.97 ms（200 样本，10000 条）
+[PASS] AC3 内存后端 P95 < 300ms | 90.14 ms（200 样本）
+[PASS] AC3 PostgreSQL + pg_trgm 后端 P95 < 300ms | 44.62 ms（200 样本，10000 条）
 [PASS] AC3 EXPLAIN 记录了模糊段（含 Bitmap/Index Scan） | 实际出现的索引节点：['idx_dedup_subject_norm_trgm']
 [PASS] AC3 EXPLAIN 里 GIN trigram 索引 idx_dedup_subject_norm_trgm 被真实使用 | 节点行命中=True（说明文字里出现不算）
 [PASS] AC3 EXPLAIN 显示用 `%` 操作符做 trigram 匹配 
@@ -75,8 +80,8 @@ python tools/bench_pg.py --dsn <PG16> --samples 200 --fresh   # P95 52.97ms
 复核命令：`python verify_2553.py`
 
 实际输出原文：
-[PASS] 保密 PII 扫描确实扫到了文件（scanned > 0，否则 hits=0 无意义） | scanned=43
-[PASS] 保密 PII hits 必须为 0（DATA_PROVENANCE 以此为准） | scanned=43 hits=0
+[PASS] 保密 PII 扫描确实扫到了文件（scanned > 0，否则 hits=0 无意义） | scanned=25
+[PASS] 保密 PII hits 必须为 0（DATA_PROVENANCE 以此为准） | scanned=25 hits=0
 [PASS] 保密 反证：邮箱正则能命中真邮箱，且不把 pytest 装饰器串误判 | 真邮箱命中=True 装饰器串误报=False
 
 ## 关于「P95 达标但默认不走索引」的说明
@@ -94,5 +99,5 @@ python tools/bench_pg.py --dsn <PG16> --samples 200 --fresh   # P95 52.97ms
 ## 汇总
 
 ```
-TOTAL 30, PASS 30, FAIL 0
+TOTAL 33, PASS 33, FAIL 0
 ```
