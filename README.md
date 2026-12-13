@@ -18,9 +18,9 @@ tools/bench.py        内存后端压测（P50/P95/P99）
 tools/bench_pg.py     PG 后端压测 + 三段 EXPLAIN
 data/name_pairs.jsonl        50 对（同名变体 20 / 不同 15 / 近名 10 / 相同 5）
 data/leads_10000.jsonl       10000 条虚构线索
-reports/bench_pg.json         PG 压测记录
-reports/explain_fuzzy.txt     真实 EXPLAIN（三段）
-verify_2553.py        3 条 AC + 保密项共 26 项断言（Windows，跳过 PG 段）/ 33 项（Ubuntu 全量），含 --self-test 反向自测
+logs/bench_pg_ubuntu.json     PG 压测记录（随包快照）
+logs/explain_fuzzy.txt       真实 EXPLAIN（随包快照）
+verify.py        3 条 AC + 保密项共 26 项断言（Windows，跳过 PG 段）/ 33 项（Ubuntu 全量），含 --self-test 反向自测
 tests/                36 个 pytest
 ```
 
@@ -31,9 +31,9 @@ python -m dedup --break-normalize --tag bad         # 破坏开关，rc=1
 python tools/bench.py --samples 200                 # 内存后端 P95
 python tools/bench_pg.py --dsn postgresql://... --samples 200 --fresh   # PG + EXPLAIN
 python -m pytest tests -q                           # 36 项
-python verify_2553.py                               # 26 项断言（AC1 7 / AC2 11 / AC3 2 / 保密 3 / 其他 3；PG 段 7 条需真库）
-python verify_2553.py --self-test                   # 反向自测（有 PG 时）
-python verify_2553.py --self-test --no-pg             # 反向自测（无 PG 的机器必须带 --no-pg，
+python verify.py                               # 26 项断言（AC1 7 / AC2 11 / AC3 2 / 保密 3 / 其他 3；PG 段 7 条需真库）
+python verify.py --self-test                   # 反向自测（有 PG 时）
+python verify.py --self-test --no-pg             # 反向自测（无 PG 的机器必须带 --no-pg，
                                                      # 否则正常那次会因缺 reports/bench_pg.json 判失败）
 ```
 
@@ -98,9 +98,9 @@ org_id 索引选择性太好，planner 永远不选 GIN —— 测不出真实�
 | B：`SET enable_seqscan=off`，去掉 org 过滤只留 trigram 条件 | **Bitmap Index Scan on idx_dedup_subject_norm_trgm** | 6.227 ms |
 
 所以「默认没走索引」是 planner 的成本最优选择，不是缺陷；索引确实建了、也确实能用于
-`norm_name % q` 这个操作符，由 B 段证明。两段都完整写进 `reports/explain_fuzzy.txt`。
+`norm_name % q` 这个操作符，由 B 段证明。两段都完整写进随包的 `logs/explain_fuzzy.txt`。
 
-`verify_2553.py` 的判据解析的是**真实节点行**（`Bitmap Index Scan on idx_...`），
+`verify.py` 的判据解析的是**真实节点行**（`Bitmap Index Scan on idx_...`），
 不是「文件里出现了这个索引名」——后者在说明文字里也会命中，属假绿。
 
 ## 已知局限（如实写）

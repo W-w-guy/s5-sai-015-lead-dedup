@@ -1,0 +1,41 @@
+========== 精确段（应命中 org_code/org_phone/org_mail）==========
+Limit  (cost=27.57..378.60 rows=1 width=45) (actual time=0.265..1.971 rows=1 loops=1)
+  Buffers: shared hit=308
+  ->  Nested Loop  (cost=27.57..378.60 rows=1 width=45) (actual time=0.264..1.970 rows=1 loops=1)
+        Buffers: shared hit=308
+        ->  Index Scan using dedup_subject_pkey on dedup_subject me  (cost=0.29..8.30 rows=1 width=100) (actual time=0.013..0.015 rows=1 loops=1)
+              Index Cond: (id = 'L000000'::text)
+              Buffers: shared hit=3
+        ->  Bitmap Heap Scan on dedup_subject o  (cost=27.29..370.29 rows=1 width=128) (actual time=0.248..1.951 rows=1 loops=1)
+              Recheck Cond: (me.org_id = org_id)
+              Filter: ((deleted_at IS NULL) AND (id <> me.id) AND (((me.credit_code IS NOT NULL) AND (credit_code = me.credit_code)) OR ((me.contact_phone_hash IS NOT NULL) AND (contact_phone_hash = me.contact_phone_hash)) OR ((me.contact_email_hash IS NOT NULL) AND (contact_email_hash = me.contact_email_hash))))
+              Rows Removed by Filter: 5999
+              Heap Blocks: exact=298
+              Buffers: shared hit=305
+              ->  Bitmap Index Scan on idx_dedup_subject_org_norm  (cost=0.00..27.29 rows=2000 width=0) (actual time=0.197..0.197 rows=6000 loops=1)
+                    Index Cond: (org_id = me.org_id)
+                    Buffers: shared hit=7
+Planning Time: 0.335 ms
+Execution Time: 1.993 ms
+
+========== 归一名段（应命中 org_norm）==========
+Limit  (cost=4.67..47.52 rows=19 width=41) (actual time=0.057..0.213 rows=50 loops=1)
+  Buffers: shared hit=56
+  ->  Nested Loop  (cost=4.67..47.52 rows=19 width=41) (actual time=0.056..0.207 rows=50 loops=1)
+        Buffers: shared hit=56
+        ->  Index Scan using dedup_subject_pkey on dedup_subject me  (cost=0.29..8.30 rows=1 width=38) (actual time=0.011..0.011 rows=1 loops=1)
+              Index Cond: (id = 'L000000'::text)
+              Buffers: shared hit=3
+        ->  Bitmap Heap Scan on dedup_subject o  (cost=4.39..39.07 rows=10 width=43) (actual time=0.031..0.075 rows=50 loops=1)
+              Recheck Cond: ((me.org_id = org_id) AND (norm_name = me.norm_name))
+              Filter: ((deleted_at IS NULL) AND (id <> me.id))
+              Rows Removed by Filter: 1
+              Heap Blocks: exact=51
+              Buffers: shared hit=53
+              ->  Bitmap Index Scan on idx_dedup_subject_org_norm  (cost=0.00..4.38 rows=10 width=0) (actual time=0.018..0.018 rows=53 loops=1)
+                    Index Cond: ((org_id = me.org_id) AND (norm_name = me.norm_name))
+                    Buffers: shared hit=2
+Planning:
+  Buffers: shared hit=2
+Planning Time: 0.911 ms
+Execution Time: 0.239 ms

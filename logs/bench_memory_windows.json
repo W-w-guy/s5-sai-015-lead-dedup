@@ -1,0 +1,12 @@
+{
+ "backend": "memory",
+ "leads": 10000,
+ "samples": 200,
+ "p50_ms": 81.08,
+ "p95_ms": 90.14,
+ "p99_ms": 93.32,
+ "max_ms": 96.55,
+ "mean_ms": 56.56,
+ "avg_candidates": 49.38,
+ "total_sec": 11.37
+}

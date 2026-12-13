@@ -1,9 +1,9 @@
 # -*- coding: utf-8 -*-
 """#2553 线索查重自检：3 条 AC -> 可执行断言。
 
-    python verify_2553.py                  # 正常自检，rc=0 = 全过
-    python verify_2553.py --self-test      # 反向自测：注入失败必须 rc=1
-    python verify_2553.py --no-pg          # 跳过 PG 相关断言（无数据库时）
+    python verify.py                  # 正常自检，rc=0 = 全过
+    python verify.py --self-test      # 反向自测：注入失败必须 rc=1
+    python verify.py --no-pg          # 跳过 PG 相关断言（无数据库时）
 
 AC1  50 对测试集中 20 对同名变体全部判为归一名相同
 AC2  信用代码相同的两条线索标为 exact，FakeLLM 调用次数为 0
@@ -232,8 +232,11 @@ def run_all(no_pg=False, inject_failure=False):
     #   .jsonl 必须纳入：data/ 下 3 个数据文件正是最该扫的。
     EXT = {".py", ".md", ".csv", ".txt", ".json", ".jsonl", ".yml", ".yaml",
            ".ini", ".html", ".sql", ".toml", ".cfg"}
-    SKIP_DIRS = {"__pycache__", ".pytest_cache", ".git", "_pgdata", "prop", "reports",
-                 "report", "dist"}
+    # ★ 排除清单单一来源（C01 判据）：与打包共用 tools/make_zip.py 里那一份。
+    #   两边各写一份必然漂移——#2055/#2335 都踩过（本地临时件把判据判红，
+    #   或 scanned 数与包内文件数对不上）。
+    sys.path.insert(0, os.path.join(HERE, "tools"))
+    from make_zip import SKIP_DIRS  # noqa: E402
     KEEP_NAMES = {"__init__.py", "__main__.py"}
     PAT = [
         ("手机号", re.compile(r"(?<![0-9A-Fa-f])1[3-9]\d{9}(?![0-9A-Fa-f])")),
@@ -289,7 +292,11 @@ def run_all(no_pg=False, inject_failure=False):
         chk("INJECT 故意失败（证明断言会失败）", False, "injected")
 
     bad = [f for f in F if not f[1]]
+    # 两种汇总行都给：TOTAL 给人读，SUMMARY n/m 给交付审核器的 A02 判据读
+    # （它按这个形态判断「verify 全绿」，缺了会误报 BLOCK）。
     print("\nTOTAL %d, PASS %d, FAIL %d" % (len(F), len(F) - len(bad), len(bad)))
+    print("SUMMARY %d/%d PASS%s" % (len(F) - len(bad), len(F),
+                                    "" if not bad else " | FAIL %d" % len(bad)))
     return 1 if bad else 0
 
 

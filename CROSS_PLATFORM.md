@@ -22,16 +22,16 @@
 | 检查项 | Windows | Ubuntu |
 | --- | --- | --- |
 | 文本文件含 CR | 0 个 | 0 个 |
-| `sha256sum -c SHA256SUMS.txt` | **25/25 OK** | **25/25 OK** |
-| `verify_2553.py --no-pg`（全新解压目录，缺 reports/ 自动补齐） | **26/26 PASS** | 26/26 PASS |
-| `verify_2553.py`（全量，含 PG 段） | 不适用（无 pg_trgm，见下） | **33/33 PASS** |
+| `sha256sum -c SHA256SUMS.txt` | **27/27 OK** | **27/27 OK** |
+| `verify.py --no-pg`（全新解压目录，缺 reports/ 自动补齐） | **26/26 PASS** | 26/26 PASS |
+| `verify.py`（全量，含 PG 段） | 不适用（无 pg_trgm，见下） | **33/33 PASS** |
 | `pytest` 全套 | 26 passed | 33 passed |
-| 内存后端 P95 | **107.91 ms** | **90.14 ms** |
-| PG + pg_trgm 后端 P95 | 不适用 | **44.62 ms**（200 样本 / 10000 条） |
+| 内存后端 P95 | **99.80 ms** | **82.89 ms（200 样本）** |
+| PG + pg_trgm 后端 P95 | 不适用 | **37.87 ms**（200 样本 / 10000 条） |
 | GIN 索引可用于 `norm_name % q` | 不适用 | True（强制对照 B 段节点行命中） |
-| PII 扫描 | scanned=25 hits=0 | scanned=25 hits=0 |
+| PII 扫描 | scanned=31 hits=0 | scanned=31 hits=0 |
 
-两个平台跑完后 `sha256sum -c` 都是 25/25 OK，说明跑测试**不会改动**任何被校验和覆盖的文件
+两个平台跑完后 `sha256sum -c` 都是 27/27 OK，说明跑测试**不会改动**任何被校验和覆盖的文件
 （`reports/` 是运行产物，按打包规则不进 zip、也不进校验和）。
 
 ## 关于 Windows 侧没有 pg_trgm
@@ -47,27 +47,27 @@ DETAIL: Could not open extension control file .../share/extension/pg_trgm.contro
 
 因此：
 
-- Windows 侧跑 `tools/bench.py`（内存后端压测）与 `verify_2553.py --no-pg`（跳过 PG 段），
+- Windows 侧跑 `tools/bench.py`（内存后端压测）与 `verify.py --no-pg`（跳过 PG 段），
   这 26 条全部真跑通过；
 - PG 相关的 7 条（PG 后端 P95、EXPLAIN 四段、索引节点、迁移文件）在 Ubuntu 的
-  系统 PostgreSQL 16.15 + pg_trgm 1.6 上真跑通过，日志见 `logs/ubuntu_verify.log`；
-- `reports/bench_pg.json` 与 `reports/explain_fuzzy.txt` 是 **Ubuntu 侧真跑产物**，
-  原样带回，未作任何修改。
+  系统 PostgreSQL 16.15 + pg_trgm 1.6 上真跑通过，日志见 `logs/verify_ubuntu.log`；
+- `logs/bench_pg_ubuntu.json` 与 `logs/explain_fuzzy.txt` 是 **Ubuntu 侧真跑产物**，
+  原样带回，未作任何修改（`reports/` 是每次重写的产物目录，不进包；`logs/` 是它的固化快照）。
 
 这不是「没做」，是「该平台缺这个扩展」——如实写明，不声称 Windows 侧也验过真库。
 
 ## Ubuntu 侧多跑的一步：全新目录 + 自动补齐
 
-把 zip 解压到全新的空目录后直接跑 `verify_2553.py`：`reports/` 按打包规则不进包
+把 zip 解压到全新的空目录后直接跑 `verify.py`：`reports/` 按打包规则不进包
 （每次跑都会变，进了校验和买家一跑就 mismatch），所以第一次会缺 `reports/bench.json`
 与 `reports/bench_pg.json`。
 
-`verify_2553.py` 里对此的处理是**先真跑一遍压测补齐**再断言，而不是判失败。实测输出：
+`verify.py` 里对此的处理是**先真跑一遍压测补齐**再断言，而不是判失败。实测输出：
 
 ```
 （缺 reports/bench.json（内存后端压测），先真跑一遍压测补齐）
 （缺 reports/bench_pg.json，用 DEDUP_PG_DSN 真跑一遍）
-TOTAL 33, PASS 33, FAIL 0
+SUMMARY 33/33 PASS
 ```
 
 这一步证明「买家拿到包，按 README 第一条命令跑就能过」，不依赖我预先跑过什么。
@@ -109,7 +109,7 @@ Windows 默认写出 CRLF。三个数据文件因此各多出「行数」个字�
 
 ### 4) PII 扫描范围与打包规则不一致（scanned=33/43 ≠ 包内文件数）
 
-原先 `verify_2553.py` 的扫描用自己的一份 `SKIP_DIRS`（没排除 `prop/`、`reports/`），
+原先 `verify.py` 的扫描用自己的一份 `SKIP_DIRS`（没排除 `prop/`、`reports/`），
 且不扫 `.jsonl`，于是 `scanned` 既大于包内文件数（含私有件与运行产物），
 又漏掉了最该扫的 `data/*.jsonl`。修法是扫描与打包共用同一套排除规则
 （下划线前缀排除 + `SKIP_DIRS` + `KEEP_NAMES`），并把 `.jsonl` 纳入扩展名白名单。
@@ -117,9 +117,9 @@ Windows 默认写出 CRLF。三个数据文件因此各多出「行数」个字�
 
 ## 日志
 
-- Windows：`logs/windows_verify.log`（26/26 PASS）、`reports/bench.json`
-- Ubuntu：`logs/ubuntu_verify.log`（33/33 PASS）、`reports/bench_pg.json`、`reports/explain_fuzzy.txt`
+- Windows：`logs/verify_win.log`（26/26 PASS）、`reports/bench.json`
+- Ubuntu：`logs/verify_ubuntu.log`（33/33 PASS）、`reports/bench_pg.json`、`reports/explain_fuzzy.txt`
 
 ## 读数会随机器负载波动
 
-P95 是计时类指标，同一份代码连跑两次也会有几十毫秒的差（本次 Ubuntu 两轮：内存 90.14 / 88.37 ms，PG 44.62 / 43.74 ms）。判定阈值固定为 300 ms，两份日志 `logs/ubuntu_verify.log`、`logs/windows_verify.log` 均为该次真跑原样输出，未修饰。
+P95 是计时类指标，同一份代码连跑两次也会有几十毫秒的差（本次 Ubuntu 两轮：内存 80.72 / 84.13 ms，PG 39.18 / 43.82 ms）。判定阈值固定为 300 ms，两份日志 `logs/verify_ubuntu.log`、`logs/verify_win.log` 均为该次真跑原样输出，未修饰。

@@ -35,9 +35,9 @@
 
 ## PII 扫描
 
-`python verify_2553.py` 的「保密」段对整包做四类正则扫描（手机号 / 邮箱 / 身份证 / 银行卡），
+`python verify.py` 的「保密」段对整包做四类正则扫描（手机号 / 邮箱 / 身份证 / 银行卡），
 断言 `scanned > 0` 且 `hits == 0`，并配一条反证（真邮箱必须命中、`@pytest.mark` 装饰器串必须不被误判）。
-当前读数：`scanned=25 hits=0`。扫描范围与打包规则共用同一套 `SKIP_DIRS`，覆盖包内全部源码/文档/数据文件（`.py .md .csv .txt .json .jsonl .yml .yaml .ini .html .sql`）；`logs/*.log` 与 `SHA256SUMS.txt` 不在扫描范围（前者是本项目自己输出的断言行，不含业务数据；后者是纯十六进制哈希，扫它只会产生假阳性）。
+当前读数：`scanned=31 hits=0`。扫描范围与打包规则共用同一套 `SKIP_DIRS`，覆盖包内全部源码/文档/数据文件（`.py .md .csv .txt .json .jsonl .yml .yaml .ini .html .sql`）；`logs/*.log` 与 `SHA256SUMS.txt` 不在扫描范围（前者是本项目自己输出的断言行，不含业务数据；后者是纯十六进制哈希，扫它只会产生假阳性）。
 
 > 记录两次真实修正：① 初版 verify 没有 PII 断言，而本文要写「命中 0」——那是没有断言支撑的声明；
 > ② 补上断言后又抓出 20000 处命中：`data/leads_10000.jsonl` 的信用代码原用 `91%06d%010d` 生成，

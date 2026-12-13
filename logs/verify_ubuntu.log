@@ -18,13 +18,21 @@
 [PASS] AC2 反证：金标改坏一条后 exact_precision 必须 < 1.0（证明断言不是恒真） | 改坏后=0.6667（原=1.0000）
 [PASS] AC3 压测数据恰 10000 条线索 | 10000
 （缺 reports/bench.json（内存后端压测），先真跑一遍压测补齐）
-[PASS] AC3 内存后端 P95 < 300ms | 106.37 ms（200 样本）
-（--no-pg：跳过 PG 相关断言）
-[PASS] 保密 PII 扫描确实扫到了文件（scanned > 0，否则 hits=0 无意义） | scanned=25
-[PASS] 保密 PII hits 必须为 0（DATA_PROVENANCE 以此为准） | scanned=25 hits=0
+[PASS] AC3 内存后端 P95 < 300ms | 82.89 ms（200 样本）
+（缺 reports/bench_pg.json，用 DEDUP_PG_DSN 真跑一遍）
+[PASS] AC3 PostgreSQL + pg_trgm 后端 P95 < 300ms | 37.87 ms（200 样本，10000 条）
+[PASS] AC3 EXPLAIN 记录了模糊段（含 Bitmap/Index Scan） | 实际出现的索引节点：['idx_dedup_subject_norm_trgm']
+[PASS] AC3 EXPLAIN 里 GIN trigram 索引 idx_dedup_subject_norm_trgm 被真实使用 | 节点行命中=True（说明文字里出现不算）
+[PASS] AC3 EXPLAIN 显示用 `%` 操作符做 trigram 匹配 
+[PASS] AC3 EXPLAIN 含 Execution Time 
+[PASS] AC3 EXPLAIN 记录了「planner 默认选择」与「强制对照」两段 | 含 A/B 两段=True
+[PASS] AC3 迁移文件存在且含 pg_trgm GIN 索引 
+[PASS] 保密 PII 扫描确实扫到了文件（scanned > 0，否则 hits=0 无意义） | scanned=31
+[PASS] 保密 PII hits 必须为 0（DATA_PROVENANCE 以此为准） | scanned=31 hits=0
 [PASS] 保密 反证：邮箱正则能命中真邮箱，且不把 pytest 装饰器串误判 | 真邮箱命中=True 装饰器串误报=False
 [PASS] 名称归一函数存在 
 [PASS] 召回函数存在 
 [PASS] pytest 全套通过 | ....................................              
 
-TOTAL 26, PASS 26, FAIL 0
+TOTAL 33, PASS 33, FAIL 0
+SUMMARY 33/33 PASS
