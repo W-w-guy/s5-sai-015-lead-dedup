@@ -1,0 +1,50 @@
+{"a": "示例云栈科技（华东）有限公司", "b": "示例云栈科技有限公司", "expect_same_norm": true, "kind": "same_variant", "pair_id": "P-S01"}
+{"a": "示例智联数据(华南)有限责任公司", "b": "示例智联数据有限责任公司", "expect_same_norm": true, "kind": "same_variant", "pair_id": "P-S02"}
+{"a": "示例绿源节能集团有限公司", "b": "示例绿源节能有限公司", "expect_same_norm": true, "kind": "same_variant", "pair_id": "P-S03"}
+{"a": "示例星河传媒 股份 有限公司", "b": "示例星河传媒股份有限公司", "expect_same_norm": true, "kind": "same_variant", "pair_id": "P-S04"}
+{"a": "示例衡远咨询有限公司", "b": "示例衡远咨询（近江）有限责任公司", "expect_same_norm": true, "kind": "same_variant", "pair_id": "P-S05"}
+{"a": "示例锐思医疗（临港）有限公司", "b": "示例锐思医疗有限公司", "expect_same_norm": true, "kind": "same_variant", "pair_id": "P-S06"}
+{"a": "示例海纳物流(华东)有限责任公司", "b": "示例海纳物流有限责任公司", "expect_same_norm": true, "kind": "same_variant", "pair_id": "P-S07"}
+{"a": "示例同创教育集团有限公司", "b": "示例同创教育有限公司", "expect_same_norm": true, "kind": "same_variant", "pair_id": "P-S08"}
+{"a": "示例新程机器人 股份 有限公司", "b": "示例新程机器人股份有限公司", "expect_same_norm": true, "kind": "same_variant", "pair_id": "P-S09"}
+{"a": "示例合诚律所有限公司", "b": "示例合诚律所（西溪）有限责任公司", "expect_same_norm": true, "kind": "same_variant", "pair_id": "P-S10"}
+{"a": "示例云栈科技（近江）有限公司", "b": "示例云栈科技有限公司", "expect_same_norm": true, "kind": "same_variant", "pair_id": "P-S11"}
+{"a": "示例智联数据(临港)有限责任公司", "b": "示例智联数据有限责任公司", "expect_same_norm": true, "kind": "same_variant", "pair_id": "P-S12"}
+{"a": "示例绿源节能集团有限公司", "b": "示例绿源节能有限公司", "expect_same_norm": true, "kind": "same_variant", "pair_id": "P-S13"}
+{"a": "示例星河传媒 股份 有限公司", "b": "示例星河传媒股份有限公司", "expect_same_norm": true, "kind": "same_variant", "pair_id": "P-S14"}
+{"a": "示例衡远咨询有限公司", "b": "示例衡远咨询（华北）有限责任公司", "expect_same_norm": true, "kind": "same_variant", "pair_id": "P-S15"}
+{"a": "示例锐思医疗（西溪）有限公司", "b": "示例锐思医疗有限公司", "expect_same_norm": true, "kind": "same_variant", "pair_id": "P-S16"}
+{"a": "示例海纳物流(近江)有限责任公司", "b": "示例海纳物流有限责任公司", "expect_same_norm": true, "kind": "same_variant", "pair_id": "P-S17"}
+{"a": "示例同创教育集团有限公司", "b": "示例同创教育有限公司", "expect_same_norm": true, "kind": "same_variant", "pair_id": "P-S18"}
+{"a": "示例新程机器人 股份 有限公司", "b": "示例新程机器人股份有限公司", "expect_same_norm": true, "kind": "same_variant", "pair_id": "P-S19"}
+{"a": "示例合诚律所有限公司", "b": "示例合诚律所（华南）有限责任公司", "expect_same_norm": true, "kind": "same_variant", "pair_id": "P-S20"}
+{"a": "示例云栈科技有限公司", "b": "示例星河医疗有限公司", "expect_same_norm": false, "kind": "different", "pair_id": "P-D01"}
+{"a": "示例智联数据有限公司", "b": "示例衡远物流有限公司", "expect_same_norm": false, "kind": "different", "pair_id": "P-D02"}
+{"a": "示例绿源节能有限公司", "b": "示例锐思教育有限公司", "expect_same_norm": false, "kind": "different", "pair_id": "P-D03"}
+{"a": "示例星河传媒有限公司", "b": "示例海纳机器人有限公司", "expect_same_norm": false, "kind": "different", "pair_id": "P-D04"}
+{"a": "示例衡远咨询有限公司", "b": "示例同创律所有限公司", "expect_same_norm": false, "kind": "different", "pair_id": "P-D05"}
+{"a": "示例锐思医疗有限公司", "b": "示例新程科技有限公司", "expect_same_norm": false, "kind": "different", "pair_id": "P-D06"}
+{"a": "示例海纳物流有限公司", "b": "示例合诚数据有限公司", "expect_same_norm": false, "kind": "different", "pair_id": "P-D07"}
+{"a": "示例同创教育有限公司", "b": "示例云栈节能有限公司", "expect_same_norm": false, "kind": "different", "pair_id": "P-D08"}
+{"a": "示例新程机器人有限公司", "b": "示例智联传媒有限公司", "expect_same_norm": false, "kind": "different", "pair_id": "P-D09"}
+{"a": "示例合诚律所有限公司", "b": "示例绿源咨询有限公司", "expect_same_norm": false, "kind": "different", "pair_id": "P-D10"}
+{"a": "示例云栈科技有限公司", "b": "示例星河医疗有限公司", "expect_same_norm": false, "kind": "different", "pair_id": "P-D11"}
+{"a": "示例智联数据有限公司", "b": "示例衡远物流有限公司", "expect_same_norm": false, "kind": "different", "pair_id": "P-D12"}
+{"a": "示例绿源节能有限公司", "b": "示例锐思教育有限公司", "expect_same_norm": false, "kind": "different", "pair_id": "P-D13"}
+{"a": "示例星河传媒有限公司", "b": "示例海纳机器人有限公司", "expect_same_norm": false, "kind": "different", "pair_id": "P-D14"}
+{"a": "示例衡远咨询有限公司", "b": "示例同创律所有限公司", "expect_same_norm": false, "kind": "different", "pair_id": "P-D15"}
+{"a": "示例云栈科技科技有限公司", "b": "示例云栈数据科技有限公司", "expect_same_norm": false, "kind": "near", "pair_id": "P-N01"}
+{"a": "示例智联数据科技有限公司", "b": "示例智联节能科技有限公司", "expect_same_norm": false, "kind": "near", "pair_id": "P-N02"}
+{"a": "示例绿源节能科技有限公司", "b": "示例绿源传媒科技有限公司", "expect_same_norm": false, "kind": "near", "pair_id": "P-N03"}
+{"a": "示例星河传媒科技有限公司", "b": "示例星河咨询科技有限公司", "expect_same_norm": false, "kind": "near", "pair_id": "P-N04"}
+{"a": "示例衡远咨询科技有限公司", "b": "示例衡远医疗科技有限公司", "expect_same_norm": false, "kind": "near", "pair_id": "P-N05"}
+{"a": "示例锐思医疗科技有限公司", "b": "示例锐思物流科技有限公司", "expect_same_norm": false, "kind": "near", "pair_id": "P-N06"}
+{"a": "示例海纳物流科技有限公司", "b": "示例海纳教育科技有限公司", "expect_same_norm": false, "kind": "near", "pair_id": "P-N07"}
+{"a": "示例同创教育科技有限公司", "b": "示例同创机器人科技有限公司", "expect_same_norm": false, "kind": "near", "pair_id": "P-N08"}
+{"a": "示例新程机器人科技有限公司", "b": "示例新程机律所科技有限公司", "expect_same_norm": false, "kind": "near", "pair_id": "P-N09"}
+{"a": "示例合诚律所科技有限公司", "b": "示例合诚科技科技有限公司", "expect_same_norm": false, "kind": "near", "pair_id": "P-N10"}
+{"a": "示例云栈科技科技有限公司", "b": "示例云栈科技科技有限公司", "expect_same_norm": true, "kind": "identical", "pair_id": "P-E01"}
+{"a": "示例智联数据科技有限公司", "b": "示例智联数据科技有限公司", "expect_same_norm": true, "kind": "identical", "pair_id": "P-E02"}
+{"a": "示例绿源节能科技有限公司", "b": "示例绿源节能科技有限公司", "expect_same_norm": true, "kind": "identical", "pair_id": "P-E03"}
+{"a": "示例星河传媒科技有限公司", "b": "示例星河传媒科技有限公司", "expect_same_norm": true, "kind": "identical", "pair_id": "P-E04"}
+{"a": "示例衡远咨询科技有限公司", "b": "示例衡远咨询科技有限公司", "expect_same_norm": true, "kind": "identical", "pair_id": "P-E05"}

@@ -1,0 +1,64 @@
+# 线索查重候选召回（#2553）套件定义
+suite: crm.lead_dedup
+version: 0.1.0
+problem_id: 2553
+description: 线索查重的第一层——程序召回候选，AI 只处理模糊对
+
+cases:
+  name_pairs: data/name_pairs.jsonl
+  pairs_count: 50
+  distribution:
+    same_variant: 20    # 同名变体（只差括号内地名/后缀/全半角/空格）
+    different: 15       # 确实不同（反向样本，防归一过度）
+    near: 10            # 近名不同主体（needs_ai 用）
+    identical: 5        # 完全相同
+  leads: data/leads_10000.jsonl
+  leads_count: 10000
+
+metrics:
+  name_norm_accuracy:
+    desc: 同名变体归一名相同的比例（AC1）
+    threshold: 1.00
+  exact_precision:
+    desc: 精确命中判定正确率（AC2）
+    threshold: 1.00
+  over_norm_rate:
+    desc: 反向样本被误判为归一名相同的比例（归一过度）
+    threshold: 0.00
+  latency_p95_ms:
+    desc: 10000 条上单次召回 P95（AC3）
+    limit: 300
+
+recall_rules:
+  exact:
+    - 统一社会信用代码相同
+    - 联系人手机号 HMAC 哈希相同（只比哈希，不读原文）
+    - 联系人邮箱 HMAC 哈希相同
+  normalized_name:
+    - 去掉括号内地名
+    - 去掉「股份有限公司/有限责任公司/有限公司/股份公司/集团/公司」等后缀（从长到短反复删）
+    - 统一全半角与空格
+  fuzzy:
+    - pg_trgm 相似度 >= 0.6（用 `%` 操作符以命中 GIN 索引）
+    - 取前 10
+    - 官网主域名相同也召回
+  scope: 同 org 内未删除的线索、会员企业、已签约客户三类主体
+
+needs_ai:
+  rule: 仅模糊召回 且 该线索无任何精确命中 且 相似度在 0.6–0.9
+  note: 「无精确命中」是线索级判断，不是候选项级
+
+index:
+  migration: migrations/001_dedup_index.sql
+  extension: pg_trgm
+  gin_index: idx_dedup_subject_norm_trgm ON (norm_name gin_trgm_ops)
+
+runner:
+  script: "python -m dedup"
+  break_switches:
+    --break-normalize: 归一退化为只去空格 -> AC1 必失败
+
+policy:
+  ai_output: 只进复核队列，不得直接对外发送
+  amount: AI 不计算金额
+  data: 全部虚构；信用代码第 3–8 位固定 999999（不存在的区划码）

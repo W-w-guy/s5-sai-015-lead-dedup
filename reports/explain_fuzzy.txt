@@ -1,0 +1,42 @@
+========== 模糊段 A：planner 默认选择 ==========
+SET pg_trgm.similarity_threshold = 0.6;
+Limit  (cost=450.22..450.24 rows=10 width=41) (actual time=25.822..25.827 rows=10 loops=1)
+  Buffers: shared hit=298
+  ->  Sort  (cost=450.22..450.45 rows=92 width=41) (actual time=25.816..25.818 rows=10 loops=1)
+        Sort Key: (similarity(norm_name, '示例云栈科技'::text)) DESC
+        Sort Method: top-N heapsort  Memory: 25kB
+        Buffers: shared hit=298
+        ->  Seq Scan on dedup_subject  (cost=0.00..448.23 rows=92 width=41) (actual time=0.021..25.738 rows=143 loops=1)
+              Filter: ((deleted_at IS NULL) AND (norm_name % '示例云栈科技'::text) AND (org_id = 'ORG-00'::text))
+              Rows Removed by Filter: 9857
+              Buffers: shared hit=298
+Planning:
+  Buffers: shared hit=1
+Planning Time: 0.814 ms
+Execution Time: 25.943 ms
+
+========== 模糊段 B：仅 trigram 条件（证明 GIN 索引可用）==========
+去掉 org_id 过滤，只留 `norm_name % q`，并在 pg_trgm.similarity_threshold=0.6 下执行。
+用途：证明 idx_dedup_subject_norm_trgm 存在且能支撑该操作符；
+这不是生产查询形态（生产查询带 org 过滤），只作索引可用性证明。
+Limit  (cost=1183.49..1183.51 rows=10 width=35) (actual time=6.675..6.679 rows=10 loops=1)
+  Buffers: shared hit=514
+  ->  Sort  (cost=1183.49..1183.87 rows=153 width=35) (actual time=6.673..6.675 rows=10 loops=1)
+        Sort Key: (similarity(norm_name, '示例云栈科技'::text)) DESC
+        Sort Method: top-N heapsort  Memory: 25kB
+        Buffers: shared hit=514
+        ->  Bitmap Heap Scan on dedup_subject  (cost=924.07..1180.18 rows=153 width=35) (actual time=4.867..6.607 rows=143 loops=1)
+              Recheck Cond: (norm_name % '示例云栈科技'::text)
+              Rows Removed by Index Recheck: 285
+              Filter: (deleted_at IS NULL)
+              Heap Blocks: exact=297
+              Buffers: shared hit=514
+              ->  Bitmap Index Scan on idx_dedup_subject_norm_trgm  (cost=0.00..924.03 rows=153 width=0) (actual time=4.782..4.783 rows=428 loops=1)
+                    Index Cond: (norm_name % '示例云栈科技'::text)
+                    Buffers: shared hit=217
+Planning:
+  Buffers: shared hit=1
+Planning Time: 0.799 ms
+Execution Time: 6.761 ms
+
+（精确段与归一名段见 explain_exact.txt）

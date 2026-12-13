@@ -1,0 +1,16 @@
+py: Python 3.12.3 | pg: 16.16
+SUMS OK=25
+[ OK ] pytest 全套通过 | ....................................              
+
+TOTAL 23, PASS 23, FAIL 0
+ "max_ms": 72.51,
+ "mean_ms": 31.52
+}
+GIN 索引可被该查询使用（强制对照段命中）：True
+planner 默认是否选它：False（10000 行小表上选 Seq Scan 属成本最优，见 EXPLAIN B 段对照）
+BENCH_PG PASS（P95 49.79 ms < 300 ms；索引可用=True，默认命中=False）
+[ OK ] 召回函数存在 
+[ OK ] pytest 全套通过 | ....................................              
+
+TOTAL 30, PASS 30, FAIL 0
+DONE_ALL

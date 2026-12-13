@@ -1,0 +1,12 @@
+{
+ "backend": "postgresql+pg_trgm",
+ "leads": 10000,
+ "samples": 200,
+ "p50_ms": 37.21,
+ "p95_ms": 49.1,
+ "p99_ms": 53.53,
+ "max_ms": 57.52,
+ "mean_ms": 30.48,
+ "index_exists_and_usable": true,
+ "planner_default_uses_index": false
+}
