@@ -273,10 +273,10 @@ def main(argv=None):
     out = {"backend": "postgresql+pg_trgm", "leads": len(leads), "samples": len(times),
            "p50_ms": pct(times, .50), "p95_ms": pct(times, .95), "p99_ms": pct(times, .99),
            "max_ms": round(max(times), 2), "mean_ms": round(statistics.mean(times), 2)}
-    json.dump(out, open(os.path.join(rd, "bench_pg.json"), "w", encoding="utf-8"),
+    json.dump(out, open(os.path.join(rd, "bench_pg.json"), "w", encoding="utf-8", newline="\n"),
               ensure_ascii=False, indent=1)
-    open(os.path.join(rd, "explain_fuzzy.txt"), "w", encoding="utf-8").write(ex_fuzzy)
-    open(os.path.join(rd, "explain_exact.txt"), "w", encoding="utf-8").write(
+    open(os.path.join(rd, "explain_fuzzy.txt"), "w", encoding="utf-8", newline="\n").write(ex_fuzzy)
+    open(os.path.join(rd, "explain_exact.txt"), "w", encoding="utf-8", newline="\n").write(
         ex_exact + "\n" + ex_norm)
     print(json.dumps(out, ensure_ascii=False, indent=1))
     # ★ 判据必须解析 EXPLAIN 的**节点行**（形如 "->  Bitmap Index Scan on idx_..."），
@@ -297,7 +297,7 @@ def main(argv=None):
     idx_used = "idx_dedup_subject_norm_trgm" in _nodes(seg_b)
     out["index_exists_and_usable"] = idx_used
     out["planner_default_uses_index"] = idx_default
-    json.dump(out, open(os.path.join(rd, "bench_pg.json"), "w", encoding="utf-8"),
+    json.dump(out, open(os.path.join(rd, "bench_pg.json"), "w", encoding="utf-8", newline="\n"),
               ensure_ascii=False, indent=1)
     print("GIN 索引可被该查询使用（强制对照段命中）：%s" % idx_used)
     print("planner 默认是否选它：%s（10000 行小表上选 Seq Scan 属成本最优，见 EXPLAIN B 段对照）"

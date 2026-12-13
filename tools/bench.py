@@ -78,7 +78,7 @@ def main(argv=None):
         "total_sec": round(total, 2),
     }
     os.makedirs(os.path.dirname(a.out), exist_ok=True)
-    json.dump(out, open(a.out, "w", encoding="utf-8"), ensure_ascii=False, indent=1)
+    json.dump(out, open(a.out, "w", encoding="utf-8", newline="\n"), ensure_ascii=False, indent=1)
     print(json.dumps(out, ensure_ascii=False, indent=1))
     ok = out["p95_ms"] < 300
     print("BENCH %s（P95 %.2f ms，上限 300 ms）" % ("PASS" if ok else "FAIL", out["p95_ms"]))

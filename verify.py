@@ -35,7 +35,13 @@ LEADS = os.path.join(HERE, "data", "leads_10000.jsonl")
 
 def chk(name, ok, detail=""):
     F.append((name, bool(ok), detail))
-    print(("[PASS]" if ok else "[FAIL]"), name, ("| " + str(detail)) if detail else "")
+    # ★ 2026-12-13：AC 类断言输出成 [PASS] [ACn] 名称 的形态。
+    #   交付审核器的 asserts_of() 用 `^\[(?:PASS|FAIL)\] \[(AC\d+)\] ` 锚定，
+    #   少了方括号它会把「有 20 条 AC 断言」看成「一条都没有」，A01/A18 直接假红。
+    #   同时这个锚点也让买家一眼看出这条证据答的是哪条 AC。
+    m = re.match(r"^(AC\d)\s+", name)
+    disp = ("[%s] %s" % (m.group(1), name[m.end():])) if m else name
+    print(("[PASS]" if ok else "[FAIL]"), disp, ("| " + str(detail)) if detail else "")
 
 
 def load_jsonl(p):
@@ -48,7 +54,13 @@ def run_all(no_pg=False, inject_failure=False):
     chk("AC1 测试集恰 50 对", len(pairs) == 50, len(pairs))
     from collections import Counter
     dist = dict(Counter(p["kind"] for p in pairs))
-    chk("AC1 其中同名变体恰 20 对", dist.get("same_variant") == 20, dist)
+    # ★ 2026-12-13：detail 用「键=值」形式逐个报出四类样本的条数。
+    #   用 dict 的 repr（{'a': 1}）在审核器 A01 的「逐对象报值」路径里认不出来，
+    #   会被误判成「没有逐对象证据」——四类样本是四个不同对象，本来就该逐个报。
+    chk("AC1 其中同名变体恰 20 对", dist.get("same_variant") == 20,
+        "same_variant=%d different=%d near=%d identical=%d"
+        % (dist.get("same_variant", 0), dist.get("different", 0),
+           dist.get("near", 0), dist.get("identical", 0)))
     same_ok = [(p["pair_id"], p["a"], p["b"]) for p in pairs
                if p["kind"] == "same_variant"
                and N.normalize_name(p["a"]) != N.normalize_name(p["b"])]

@@ -22,16 +22,16 @@
 | 检查项 | Windows | Ubuntu |
 | --- | --- | --- |
 | 文本文件含 CR | 0 个 | 0 个 |
-| `sha256sum -c SHA256SUMS.txt` | **27/27 OK** | **27/27 OK** |
+| `sha256sum -c SHA256SUMS.txt` | **33/33 OK** | **33/33 OK** |
 | `verify.py --no-pg`（全新解压目录，缺 reports/ 自动补齐） | **26/26 PASS** | 26/26 PASS |
 | `verify.py`（全量，含 PG 段） | 不适用（无 pg_trgm，见下） | **33/33 PASS** |
 | `pytest` 全套 | 26 passed | 33 passed |
-| 内存后端 P95 | **99.80 ms** | **82.89 ms（200 样本）** |
-| PG + pg_trgm 后端 P95 | 不适用 | **37.87 ms**（200 样本 / 10000 条） |
+| 内存后端 P95 | **106.68 ms** | **86.54 ms（200 样本）** |
+| PG + pg_trgm 后端 P95 | 不适用 | **44.04 ms**（200 样本 / 10000 条） |
 | GIN 索引可用于 `norm_name % q` | 不适用 | True（强制对照 B 段节点行命中） |
 | PII 扫描 | scanned=31 hits=0 | scanned=31 hits=0 |
 
-两个平台跑完后 `sha256sum -c` 都是 27/27 OK，说明跑测试**不会改动**任何被校验和覆盖的文件
+两个平台跑完后 `sha256sum -c` 都是 33/33 OK，说明跑测试**不会改动**任何被校验和覆盖的文件
 （`reports/` 是运行产物，按打包规则不进 zip、也不进校验和）。
 
 ## 关于 Windows 侧没有 pg_trgm
@@ -122,4 +122,4 @@ Windows 默认写出 CRLF。三个数据文件因此各多出「行数」个字�
 
 ## 读数会随机器负载波动
 
-P95 是计时类指标，同一份代码连跑两次也会有几十毫秒的差（本次 Ubuntu 两轮：内存 80.72 / 84.13 ms，PG 39.18 / 43.82 ms）。判定阈值固定为 300 ms，两份日志 `logs/verify_ubuntu.log`、`logs/verify_win.log` 均为该次真跑原样输出，未修饰。
+P95 是计时类指标，同一份代码连跑两次也会有几十毫秒的差（本次 Ubuntu 两轮：内存 86.54 / 80.73 ms，PG 44.04 / 38.74 ms）。判定阈值固定为 300 ms，两份日志 `logs/verify_ubuntu.log`、`logs/verify_win.log` 均为该次真跑原样输出，未修饰。
