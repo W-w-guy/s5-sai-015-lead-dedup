@@ -1,42 +1,65 @@
-========== 模糊段 A：planner 默认选择 ==========
+========== 模糊段 A：planner 默认选择（find_duplicate_candidates 执行的 SQL_FUZZY）==========
 SET pg_trgm.similarity_threshold = 0.6;
-Limit  (cost=450.22..450.24 rows=10 width=41) (actual time=27.105..27.110 rows=10 loops=1)
-  Buffers: shared hit=298
-  ->  Sort  (cost=450.22..450.45 rows=92 width=41) (actual time=27.102..27.104 rows=10 loops=1)
-        Sort Key: (similarity(norm_name, '示例云栈科技'::text)) DESC
-        Sort Method: top-N heapsort  Memory: 25kB
-        Buffers: shared hit=298
-        ->  Seq Scan on dedup_subject  (cost=0.00..448.23 rows=92 width=41) (actual time=0.019..26.992 rows=143 loops=1)
-              Filter: ((deleted_at IS NULL) AND (norm_name % '示例云栈科技'::text) AND (org_id = 'ORG-00'::text))
-              Rows Removed by Filter: 9857
-              Buffers: shared hit=298
+Limit  (cost=639.78..639.81 rows=10 width=83) (actual time=22.088..22.094 rows=10 loops=1)
+  Buffers: shared hit=337
+  ->  Sort  (cost=639.78..640.09 rows=125 width=83) (actual time=22.084..22.087 rows=10 loops=1)
+        Sort Key: (similarity(norm_name, '示例云栈科技'::text)) DESC, id
+        Sort Method: top-N heapsort  Memory: 26kB
+        Buffers: shared hit=337
+        ->  Bitmap Heap Scan on dedup_subject s  (cost=96.08..637.08 rows=125 width=83) (actual time=0.475..21.907 rows=138 loops=1)
+              Recheck Cond: (org_id = 'ORG-00'::text)
+              Filter: ((deleted_at IS NULL) AND (id <> 'L000000'::text) AND (norm_name <> '示例云栈科技'::text) AND (credit_code <> '91999999MA00000000'::text) AND (contact_phone_hash <> 'f77832a2941af0dbe4c62f8a2a2f005c'::text) AND (contact_email_hash <> '175a3f09c7fc74439007d67d2cd4d13a'::text) AND (norm_name % '示例云栈科技'::text) AND (candidate_type = ANY ('{lead,member,customer}'::text[])))
+              Rows Removed by Filter: 6764
+              Heap Blocks: exact=325
+              Buffers: shared hit=337
+              ->  Bitmap Index Scan on idx_dedup_subject_org_norm  (cost=0.00..96.05 rows=6902 width=0) (actual time=0.295..0.296 rows=6902 loops=1)
+                    Index Cond: (org_id = 'ORG-00'::text)
+                    Buffers: shared hit=12
 Planning:
   Buffers: shared hit=1
-Planning Time: 0.632 ms
-Execution Time: 27.143 ms
+Planning Time: 0.813 ms
+Execution Time: 22.175 ms
 
-========== 模糊段 B：仅 trigram 条件（证明 GIN 索引可用）==========
-去掉 org_id 过滤，只留 `norm_name % q`，并在 pg_trgm.similarity_threshold=0.6 下执行。
-用途：证明 idx_dedup_subject_norm_trgm 存在且能支撑该操作符；
+========== 模糊段 B：强制对照（SET enable_seqscan=off，同一条 SQL_FUZZY）==========
+Limit  (cost=639.78..639.81 rows=10 width=83) (actual time=24.146..24.150 rows=10 loops=1)
+  Buffers: shared hit=337
+  ->  Sort  (cost=639.78..640.09 rows=125 width=83) (actual time=24.141..24.143 rows=10 loops=1)
+        Sort Key: (similarity(norm_name, '示例云栈科技'::text)) DESC, id
+        Sort Method: top-N heapsort  Memory: 26kB
+        Buffers: shared hit=337
+        ->  Bitmap Heap Scan on dedup_subject s  (cost=96.08..637.08 rows=125 width=83) (actual time=0.540..23.970 rows=138 loops=1)
+              Recheck Cond: (org_id = 'ORG-00'::text)
+              Filter: ((deleted_at IS NULL) AND (id <> 'L000000'::text) AND (norm_name <> '示例云栈科技'::text) AND (credit_code <> '91999999MA00000000'::text) AND (contact_phone_hash <> 'f77832a2941af0dbe4c62f8a2a2f005c'::text) AND (contact_email_hash <> '175a3f09c7fc74439007d67d2cd4d13a'::text) AND (norm_name % '示例云栈科技'::text) AND (candidate_type = ANY ('{lead,member,customer}'::text[])))
+              Rows Removed by Filter: 6764
+              Heap Blocks: exact=325
+              Buffers: shared hit=337
+              ->  Bitmap Index Scan on idx_dedup_subject_org_norm  (cost=0.00..96.05 rows=6902 width=0) (actual time=0.337..0.338 rows=6902 loops=1)
+                    Index Cond: (org_id = 'ORG-00'::text)
+                    Buffers: shared hit=12
+Planning:
+  Buffers: shared hit=1
+Planning Time: 0.971 ms
+Execution Time: 24.212 ms
+
+========== 模糊段 C：仅 trigram 条件（去掉 org 过滤，证明 GIN 索引可用）==========
+用途：证明 idx_dedup_subject_norm_trgm 存在且能支撑 `norm_name % q` 这个操作符；
 这不是生产查询形态（生产查询带 org 过滤），只作索引可用性证明。
-Limit  (cost=1183.49..1183.51 rows=10 width=35) (actual time=5.906..5.912 rows=10 loops=1)
-  Buffers: shared hit=514
-  ->  Sort  (cost=1183.49..1183.87 rows=153 width=35) (actual time=5.904..5.907 rows=10 loops=1)
-        Sort Key: (similarity(norm_name, '示例云栈科技'::text)) DESC
-        Sort Method: top-N heapsort  Memory: 25kB
-        Buffers: shared hit=514
-        ->  Bitmap Heap Scan on dedup_subject  (cost=924.07..1180.18 rows=153 width=35) (actual time=3.649..5.846 rows=143 loops=1)
+Limit  (cost=1327.64..1327.67 rows=10 width=83) (actual time=8.666..8.673 rows=10 loops=1)
+  Buffers: shared hit=551
+  ->  Sort  (cost=1327.64..1328.14 rows=199 width=83) (actual time=8.662..8.666 rows=10 loops=1)
+        Sort Key: (similarity(norm_name, '示例云栈科技'::text)) DESC, id
+        Sort Method: top-N heapsort  Memory: 26kB
+        Buffers: shared hit=551
+        ->  Bitmap Heap Scan on dedup_subject s  (cost=1013.64..1323.34 rows=199 width=83) (actual time=5.433..8.510 rows=215 loops=1)
               Recheck Cond: (norm_name % '示例云栈科技'::text)
-              Rows Removed by Index Recheck: 285
-              Filter: (deleted_at IS NULL)
-              Heap Blocks: exact=297
-              Buffers: shared hit=514
-              ->  Bitmap Index Scan on idx_dedup_subject_norm_trgm  (cost=0.00..924.03 rows=153 width=0) (actual time=3.589..3.590 rows=428 loops=1)
+              Rows Removed by Index Recheck: 427
+              Filter: ((deleted_at IS NULL) AND (candidate_type = ANY ('{lead,member,customer}'::text[])))
+              Heap Blocks: exact=313
+              Buffers: shared hit=551
+              ->  Bitmap Index Scan on idx_dedup_subject_norm_trgm  (cost=0.00..1013.59 rows=216 width=0) (actual time=5.334..5.336 rows=642 loops=1)
                     Index Cond: (norm_name % '示例云栈科技'::text)
-                    Buffers: shared hit=217
+                    Buffers: shared hit=238
 Planning:
   Buffers: shared hit=1
-Planning Time: 0.562 ms
-Execution Time: 5.945 ms
-
-（精确段与归一名段见 explain_exact.txt）
+Planning Time: 0.686 ms
+Execution Time: 8.719 ms

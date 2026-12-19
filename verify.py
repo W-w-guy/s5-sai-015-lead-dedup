@@ -185,27 +185,65 @@ def run_all(no_pg=False, inject_failure=False):
     else:
         chk("AC3 内存后端压测记录存在", False, "缺 reports/bench.json")
 
+    # ---------- 源码层（不需要数据库，两个平台都跑）：召回确实下推到 PostgreSQL ----------
+    # ---------- 源码层：召回确实下推到 PostgreSQL（2026-12-19 返工项） ----------
+    chk("AC3 PgStore 提供 get_lead / recall / explain（find_duplicate_candidates 直接可吃）",
+        all(hasattr(S.PgStore, m) for m in ("get_lead", "recall", "explain", "count_targets")),
+        "PgStore 方法=%s" % sorted(m for m in dir(S.PgStore) if not m.startswith("_")))
+    chk("AC3 模糊段 SQL 用 pg_trgm：`%` 操作符 + similarity() + 前 10 条",
+        ("norm_name % :q" in S.SQL_FUZZY) and ("similarity(s.norm_name, :q)" in S.SQL_FUZZY)
+        and ("LIMIT :topn" in S.SQL_FUZZY) and S.FUZZY_TOP_N == 10
+        and abs(S.FUZZY_THRESHOLD - 0.60) < 1e-9,
+        "`norm_name %% :q`=%s ｜ similarity(s.norm_name, :q)=%s ｜ topn=%d ｜ 阈值=%.2f"
+        % ("norm_name % :q" in S.SQL_FUZZY, "similarity(s.norm_name, :q)" in S.SQL_FUZZY,
+           S.FUZZY_TOP_N, S.FUZZY_THRESHOLD))
+    rc_src = open(os.path.join(HERE, "dedup", "recall.py"), encoding="utf-8").read()
+    chk("AC3 recall.py 走 store.recall(me)（不再在 Python 里对同 org 逐行算相似度）",
+        "store.recall(me)" in rc_src and "N.similarity(" not in rc_src,
+        "store.recall(me) 在=%s ｜ recall.py 里残留 N.similarity(=%s"
+        % ("store.recall(me)" in rc_src, "N.similarity(" in rc_src))
+    chk("AC3 召回 SQL 覆盖三类主体：lead / member / customer（同一张 dedup_subject 表）",
+        ("candidate_type IN ('lead', 'member', 'customer')" in S.SQL_FUZZY)
+        and ("candidate_type IN ('lead', 'member', 'customer')" in S.SQL_EXACT)
+        and tuple(S.CANDIDATE_TYPES) == ("lead", "member", "customer"),
+        "SQL_FUZZY / SQL_EXACT 的类型过滤=%s" % (S.CANDIDATE_TYPES,))
+
+
     if no_pg:
         print("（--no-pg：跳过 PG 相关断言）")
     else:
-        # PG 压测只在有 DSN 时能跑；缺记录且没 DSN 时如实报缺，不伪造。
+        # ---------- 压测记录与 EXPLAIN（bench_pg.py 压的就是交付的召回函数） ----------
         if not os.path.isfile(PG_BENCH) and os.environ.get("DEDUP_PG_DSN"):
             print("（缺 reports/bench_pg.json，用 DEDUP_PG_DSN 真跑一遍）")
             subprocess.run([sys.executable, os.path.join("tools", "bench_pg.py"),
                             "--dsn", os.environ["DEDUP_PG_DSN"], "--samples", "200", "--fresh"],
-                           cwd=HERE, capture_output=True, timeout=900)
+                           cwd=HERE, capture_output=True, timeout=1200)
         if os.path.isfile(PG_BENCH):
             p = json.load(open(PG_BENCH, encoding="utf-8"))
-            chk("AC3 PostgreSQL + pg_trgm 后端 P95 < 300ms", p.get("p95_ms", 9e9) < 300,
-                "%.2f ms（%d 样本，10000 条）" % (p.get("p95_ms", -1), p.get("samples", 0)))
+            chk("AC3 PostgreSQL + pg_trgm 后端 P95 < 300ms",
+                p.get("p95_ms", 9e9) < 300,
+                "%.2f ms（%d 样本，%d 条主体＝线索 10000 + 会员 %d + 客户 %d）"
+                % (p.get("p95_ms", -1), p.get("samples", 0), p.get("subjects", 0),
+                   p.get("members", 0), p.get("customers", 0)))
+            chk("AC3 压测入口是交付的召回函数 find_duplicate_candidates + PgStore（不是另写的 SQL）",
+                "find_duplicate_candidates" in str(p.get("entry", ""))
+                and "PgStore" in str(p.get("entry", "")),
+                "entry=%s ｜ PG 版本=%s" % (p.get("entry"), p.get("pg_version")))
+            chk("AC3 压测时一次召回里 lead / member / customer 三类主体都出现",
+                sorted(p.get("candidate_types") or []) == ["customer", "lead", "member"],
+                "candidate_types=%s ｜ 逐类型候选数=%s"
+                % (p.get("candidate_types"), p.get("candidates_by_type")))
+            chk("AC3 压测记录含 needs_ai 与 exact 计数（说明是完整召回输出、不是裸 SQL 行数）",
+                "needs_ai_total" in p and "exact_total" in p,
+                "needs_ai_total=%s ｜ exact_total=%s ｜ 平均候选数=%s"
+                % (p.get("needs_ai_total"), p.get("exact_total"), p.get("avg_candidates")))
         else:
             chk("AC3 PG 压测记录存在", False, "缺 reports/bench_pg.json")
         if os.path.isfile(PG_EXPLAIN):
             ex = open(PG_EXPLAIN, encoding="utf-8").read()
-            # ★ 2026-12-13 改：原来判 "idx_dedup_subject_norm_trgm" in ex ——
-            #   那是查字符串出现，而 EXPLAIN 的说明文字里就写了这个索引名，恒为 True，
-            #   属假绿（本次实测就踩到：B 段其实走的是 org_norm btree，字符串照样命中）。
-            #   改成解析**实际的节点行**：`Bitmap Index Scan on idx_...` / `Index Scan using idx_...`。
+
+            # 判据必须解析 EXPLAIN 的**节点行**（`Bitmap Index Scan on idx_...`），
+            # 不能查"文件里出现了索引名"——说明文字里也写了它，那样恒为 True（假绿）。
             def _node_idx(txt):
                 got = set()
                 for line in txt.splitlines():
@@ -223,19 +261,111 @@ def run_all(no_pg=False, inject_failure=False):
                 "节点行命中=%s（说明文字里出现不算）" % ("idx_dedup_subject_norm_trgm" in idxs))
             chk("AC3 EXPLAIN 显示用 `%` 操作符做 trigram 匹配",
                 "norm_name %" in ex)
+            chk("AC3 EXPLAIN 是召回函数那条 SQL 的计划（含 candidate_type 过滤与 similarity 排序）",
+                "candidate_type" in ex and "similarity(norm_name" in ex,
+                "candidate_type 在=%s ｜ similarity 排序在=%s"
+                % ("candidate_type" in ex, "similarity(norm_name" in ex))
             chk("AC3 EXPLAIN 含 Execution Time", "Execution Time" in ex)
-            # 诚实项：默认 planner 在 10000 行小表上选 Seq Scan（成本最优），
-            # 报告里必须把这件事写出来，不能让人以为生产查询默认走 GIN。
-            chk("AC3 EXPLAIN 记录了「planner 默认选择」与「强制对照」两段",
-                ("planner 默认选择" in ex) and ("强制走索引" in ex or "仅 trigram 条件" in ex),
-                "含 A/B 两段=%s" % (("planner 默认选择" in ex) and ("仅 trigram 条件" in ex)))
+            chk("AC3 EXPLAIN 记录了 A 默认 / B 强制 / C 仅 trigram 三段",
+                ("planner 默认选择" in ex) and ("强制对照" in ex) and ("仅 trigram 条件" in ex),
+                "A=%s B=%s C=%s" % ("planner 默认选择" in ex, "强制对照" in ex, "仅 trigram 条件" in ex))
         else:
             chk("AC3 EXPLAIN 记录存在", False, "缺 reports/explain_fuzzy.txt")
         mig = os.path.join(HERE, "migrations", "001_dedup_index.sql")
         chk("AC3 迁移文件存在且含 pg_trgm GIN 索引",
             os.path.isfile(mig) and "gin_trgm_ops" in open(mig, encoding="utf-8").read())
 
-    # ============ 保密：PII 扫描（非某条 AC，但 DATA_PROVENANCE 会写 hits=0）============
+        # ---------- 有 DSN 时：真库上跑一遍交付的召回函数（PG16 + pg_trgm） ----------
+        dsn = os.environ.get("DEDUP_PG_DSN")
+        if dsn:
+            try:
+                pg = S.PgStore(dsn)
+                me = pg.get_lead("L000000")
+                live = R.find_duplicate_candidates("L000000", pg) if me else []
+                types = sorted({c["candidate_type"] for c in live})
+                chk("AC3 真库：find_duplicate_candidates(lead_id, PgStore) 在 PG16 上可跑并返回候选",
+                    bool(live), "L000000 召回 %d 个候选 ｜ 类型=%s" % (len(live), types))
+                chk("AC3 真库：一次召回里 lead / member / customer 三类都有",
+                    types == ["customer", "lead", "member"], "类型=%s" % types)
+                ex_ids = sorted(c["candidate_id"] for c in live if c.get("exact"))
+                chk("AC3 真库：会员企业 / 已签约客户两条同信用代码候选都被标 exact",
+                    "CU-EXACT-0" in ex_ids and "MB-EXACT-0" in ex_ids,
+                    "exact 候选=%s" % ex_ids)
+                fz = [c for c in live if R.MATCH_FUZZY in c["match_rules"]]
+                sims = [round(c["similarity"], 6) for c in fz]
+                chk("AC3 真库：模糊段由 pg_trgm 给 similarity（>=0.6、最多 10 条、按相似度降序）",
+                    0 < len(fz) <= R.FUZZY_TOP_N and all(s >= R.FUZZY_THRESHOLD for s in sims)
+                    and sims == sorted(sims, reverse=True),
+                    "模糊候选 %d 条 ｜ 相似度 %s" % (len(fz), sims[:5]))
+                chk("AC3 真库：needs_ai 只在「模糊且无精确命中」的线索上为 True",
+                    all(c["needs_ai"] is False for c in live),
+                    "L000000 有 exact 命中 -> 全部 needs_ai=False（%d 条）" % len(live))
+                llm = R.FakeLLM()
+                R.find_duplicate_candidates("L000000", pg, llm=llm)
+                chk("AC3 真库：有 exact 的线索不调模型（FakeLLM 调用 0 次）",
+                    llm.calls == 0, "FakeLLM calls=%d" % llm.calls)
+
+                # ---- 双后端一致性：同一批主体灌进内存与 PG（独立 org），召回结果逐条相同 ----
+                org = "ORG-VERIFY-2553"
+                fx = [
+                    {"id": "V-LEAD", "org_id": org, "candidate_type": "lead",
+                     "name": "示例校验科技（华东）有限公司", "credit_code": "91VERIFY00000A0001",
+                     "contact_phone_hash": "vp1", "contact_email_hash": "vm1",
+                     "website": "https://www.verify-a.example", "deleted_at": None},
+                    {"id": "V-EXACT", "org_id": org, "candidate_type": "lead",
+                     "name": "完全不同字号的另一家企业有限公司", "credit_code": "91VERIFY00000A0001",
+                     "contact_phone_hash": "vp2", "contact_email_hash": "vm2",
+                     "website": "https://verify-b.example", "deleted_at": None},
+                    {"id": "V-NORM", "org_id": org, "candidate_type": "lead",
+                     "name": "示例校验科技(华南)有限责任公司", "credit_code": "91VERIFY00000A0003",
+                     "contact_phone_hash": "vp3", "contact_email_hash": "vm3",
+                     "website": "https://verify-c.example", "deleted_at": None},
+                    {"id": "V-FUZZY", "org_id": org, "candidate_type": "lead",
+                     "name": "示例校验科技开发有限公司", "credit_code": "91VERIFY00000A0004",
+                     "contact_phone_hash": "vp4", "contact_email_hash": "vm4",
+                     "website": "https://verify-d.example", "deleted_at": None},
+                    {"id": "V-DOMAIN", "org_id": org, "candidate_type": "lead",
+                     "name": "与主域名相同但字号无关的公司", "credit_code": "91VERIFY00000A0005",
+                     "contact_phone_hash": "vp5", "contact_email_hash": "vm5",
+                     "website": "http://verify-a.example/path?x=1", "deleted_at": None},
+                ]
+                pk = S.PgStore(dsn)
+                conn_ = pk.conn
+                conn_.run("DELETE FROM dedup_subject WHERE org_id = :o", o=org)
+                vals = []
+                for x in fx:
+                    vals.append("(%s,%s,%s,%s,%s,%s,%s,%s,%s,NULL)" % tuple(
+                        "'" + str(v).replace("'", "''") + "'"
+                        for v in (x["id"], x["org_id"], x["candidate_type"], x["name"],
+                                  N.normalize_name(x["name"]), x["credit_code"],
+                                  x["contact_phone_hash"], x["contact_email_hash"], x["website"])))
+                conn_.run("INSERT INTO dedup_subject (id,org_id,candidate_type,name,norm_name,"
+                          "credit_code,contact_phone_hash,contact_email_hash,website,deleted_at) VALUES "
+                          + ",".join(vals))
+                try:
+                    mem = S.MemoryStore(leads=[dict(x) for x in fx])
+                    c_mem = R.find_duplicate_candidates("V-LEAD", mem)
+                    c_pg = R.find_duplicate_candidates("V-LEAD", pk)
+                    sig = lambda cs: sorted((c["candidate_id"], tuple(sorted(c["match_rules"])))
+                                            for c in cs)
+                    same = sig(c_mem) == sig(c_pg)
+                    chk("AC3 双后端一致性：同 5 条主体在内存与 PG 上召回结果（候选 + 规则）逐条相同",
+                        same and len(c_mem) >= 4,
+                        "内存 %d 条 %s ｜ PG %d 条 %s ｜ 相同=%s"
+                        % (len(c_mem), sig(c_mem), len(c_pg), sig(c_pg), same))
+                    chk("AC3 双后端一致性：四条规则（exact / 归一名 / 模糊 / 主域名）两个后端都命中",
+                        set(sum((c["match_rules"] for c in c_mem), [])) ==
+                        set(sum((c["match_rules"] for c in c_pg), [])) ==
+                        {R.MATCH_EXACT_CODE, R.MATCH_NAME, R.MATCH_FUZZY, R.MATCH_DOMAIN},
+                        "内存规则=%s ｜ PG 规则=%s"
+                        % (sorted(set(sum((c["match_rules"] for c in c_mem), []))),
+                           sorted(set(sum((c["match_rules"] for c in c_pg), [])))))
+                finally:
+                    conn_.run("DELETE FROM dedup_subject WHERE org_id = :o", o=org)
+            except Exception as e:
+                chk("AC3 真库召回可执行", False, "%s: %s" % (type(e).__name__, e))
+
+# ============ 保密：PII 扫描（非某条 AC，但 DATA_PROVENANCE 会写 hits=0）============
     # ★ 2026-12-13 补：此前 verify 没有 PII 断言，而 DATA_PROVENANCE 里要写「命中 0」——
     #   那是没有断言支撑的声明。#2835 实测过这条：Windows 侧一片绿，Ubuntu 侧单独扫才
     #   发现邮箱正则把 Python 装饰器串误判（假阳性）。所以这里补三段 + 一条反证。
@@ -294,11 +424,17 @@ def run_all(no_pg=False, inject_failure=False):
     # ============ 代码与测试 ============
     chk("名称归一函数存在", callable(N.normalize_name))
     chk("召回函数存在", callable(R.find_duplicate_candidates))
-    rt = subprocess.run([sys.executable, "-m", "pytest", "tests", "-q", "--tb=no"],
+    # ★ 2026-12-19：取 pytest 自己的汇总行（N passed / N passed, M skipped）。
+    #   包内 pytest.ini 有 addopts=-q，再传 -q 会变双重静默、只剩进度点，摘要读不到；
+    #   这里用 -o addopts= 清掉包内 addopts 再显式 -q，末尾就能拿到「N passed in Xs」。
+    rt = subprocess.run([sys.executable, "-m", "pytest", "tests", "-q", "--no-header",
+                         "-p", "no:cacheprovider", "-o", "addopts=", "--tb=no"],
                         capture_output=True, cwd=HERE, text=True,
                         encoding="utf-8", errors="replace")
+    _rlines = [l.strip() for l in (rt.stdout or "").splitlines() if l.strip()]
+    _summ = next((l for l in reversed(_rlines) if "passed" in l or "failed" in l or "error" in l), "")
     chk("pytest 全套通过", rt.returncode == 0,
-        ((rt.stdout or "").strip().splitlines() or ["-"])[-1][:50])
+        _summ or ((_rlines or ["-"])[-1][:80]))
 
     if inject_failure:
         chk("INJECT 故意失败（证明断言会失败）", False, "injected")

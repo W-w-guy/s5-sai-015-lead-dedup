@@ -17,22 +17,36 @@
 [PASS] [AC2] exact_precision 恰为 1.00（3 例精确/非精确判定全对） | exact_precision=1.0000（3/3）
 [PASS] [AC2] 反证：金标改坏一条后 exact_precision 必须 < 1.0（证明断言不是恒真） | 改坏后=0.6667（原=1.0000）
 [PASS] [AC3] 压测数据恰 10000 条线索 | 10000
-（缺 reports/bench.json（内存后端压测），先真跑一遍压测补齐）
-[PASS] [AC3] 内存后端 P95 < 300ms | 86.54 ms（200 样本）
-（缺 reports/bench_pg.json，用 DEDUP_PG_DSN 真跑一遍）
-[PASS] [AC3] PostgreSQL + pg_trgm 后端 P95 < 300ms | 44.04 ms（200 样本，10000 条）
-[PASS] [AC3] EXPLAIN 记录了模糊段（含 Bitmap/Index Scan） | 实际出现的索引节点：['idx_dedup_subject_norm_trgm']
+[PASS] [AC3] 内存后端 P95 < 300ms | 85.80 ms（200 样本）
+[PASS] [AC3] PgStore 提供 get_lead / recall / explain（find_duplicate_candidates 直接可吃） | PgStore 方法=['COLS', 'EXPLAIN_KEYS', 'close', 'conn', 'connect', 'count_targets', 'explain', 'explain_index_proof', 'get_lead', 'iter_targets', 'recall']
+[PASS] [AC3] 模糊段 SQL 用 pg_trgm：`%` 操作符 + similarity() + 前 10 条 | `norm_name % :q`=True ｜ similarity(s.norm_name, :q)=True ｜ topn=10 ｜ 阈值=0.60
+[PASS] [AC3] recall.py 走 store.recall(me)（不再在 Python 里对同 org 逐行算相似度） | store.recall(me) 在=True ｜ recall.py 里残留 N.similarity(=False
+[PASS] [AC3] 召回 SQL 覆盖三类主体：lead / member / customer（同一张 dedup_subject 表） | SQL_FUZZY / SQL_EXACT 的类型过滤=('lead', 'member', 'customer')
+[PASS] [AC3] PostgreSQL + pg_trgm 后端 P95 < 300ms | 47.00 ms（200 样本，10902 条主体＝线索 10000 + 会员 501 + 客户 401）
+[PASS] [AC3] 压测入口是交付的召回函数 find_duplicate_candidates + PgStore（不是另写的 SQL） | entry=dedup.recall.find_duplicate_candidates(lead_id, PgStore) ｜ PG 版本=16.15 (Ubuntu 16.15-0ubuntu0.24.04.1)
+[PASS] [AC3] 压测时一次召回里 lead / member / customer 三类主体都出现 | candidate_types=['customer', 'lead', 'member'] ｜ 逐类型候选数={'lead': 10092, 'member': 579, 'customer': 50}
+[PASS] [AC3] 压测记录含 needs_ai 与 exact 计数（说明是完整召回输出、不是裸 SQL 行数） | needs_ai_total=1960 ｜ exact_total=4 ｜ 平均候选数=53.6
+[PASS] [AC3] EXPLAIN 记录了模糊段（含 Bitmap/Index Scan） | 实际出现的索引节点：['idx_dedup_subject_norm_trgm', 'idx_dedup_subject_org_norm']
 [PASS] [AC3] EXPLAIN 里 GIN trigram 索引 idx_dedup_subject_norm_trgm 被真实使用 | 节点行命中=True（说明文字里出现不算）
 [PASS] [AC3] EXPLAIN 显示用 `%` 操作符做 trigram 匹配 
+[PASS] [AC3] EXPLAIN 是召回函数那条 SQL 的计划（含 candidate_type 过滤与 similarity 排序） | candidate_type 在=True ｜ similarity 排序在=True
 [PASS] [AC3] EXPLAIN 含 Execution Time 
-[PASS] [AC3] EXPLAIN 记录了「planner 默认选择」与「强制对照」两段 | 含 A/B 两段=True
+[PASS] [AC3] EXPLAIN 记录了 A 默认 / B 强制 / C 仅 trigram 三段 | A=True B=True C=True
 [PASS] [AC3] 迁移文件存在且含 pg_trgm GIN 索引 
+[PASS] [AC3] 真库：find_duplicate_candidates(lead_id, PgStore) 在 PG16 上可跑并返回候选 | L000000 召回 99 个候选 ｜ 类型=['customer', 'lead', 'member']
+[PASS] [AC3] 真库：一次召回里 lead / member / customer 三类都有 | 类型=['customer', 'lead', 'member']
+[PASS] [AC3] 真库：会员企业 / 已签约客户两条同信用代码候选都被标 exact | exact 候选=['CU-EXACT-0', 'L000001', 'MB-EXACT-0']
+[PASS] [AC3] 真库：模糊段由 pg_trgm 给 similarity（>=0.6、最多 10 条、按相似度降序） | 模糊候选 10 条 ｜ 相似度 [0.777778, 0.777778, 0.777778, 0.777778, 0.777778]
+[PASS] [AC3] 真库：needs_ai 只在「模糊且无精确命中」的线索上为 True | L000000 有 exact 命中 -> 全部 needs_ai=False（99 条）
+[PASS] [AC3] 真库：有 exact 的线索不调模型（FakeLLM 调用 0 次） | FakeLLM calls=0
+[PASS] [AC3] 双后端一致性：同 5 条主体在内存与 PG 上召回结果（候选 + 规则）逐条相同 | 内存 4 条 [('V-DOMAIN', ('same_domain',)), ('V-EXACT', ('exact_credit_code',)), ('V-FUZZY', ('fuzzy_name',)), ('V-NORM', ('normalized_name',))] ｜ PG 4 条 [('V-DOMAIN', ('same_domain',)), ('V-EXACT', ('exact_credit_code',)), ('V-FUZZY', ('fuzzy_name',)), ('V-NORM', ('normalized_name',))] ｜ 相同=True
+[PASS] [AC3] 双后端一致性：四条规则（exact / 归一名 / 模糊 / 主域名）两个后端都命中 | 内存规则=['exact_credit_code', 'fuzzy_name', 'normalized_name', 'same_domain'] ｜ PG 规则=['exact_credit_code', 'fuzzy_name', 'normalized_name', 'same_domain']
 [PASS] 保密 PII 扫描确实扫到了文件（scanned > 0，否则 hits=0 无意义） | scanned=31
 [PASS] 保密 PII hits 必须为 0（DATA_PROVENANCE 以此为准） | scanned=31 hits=0
 [PASS] 保密 反证：邮箱正则能命中真邮箱，且不把 pytest 装饰器串误判 | 真邮箱命中=True 装饰器串误报=False
 [PASS] 名称归一函数存在 
 [PASS] 召回函数存在 
-[PASS] pytest 全套通过 | ....................................              
+[PASS] pytest 全套通过 | 43 passed in 0.95s
 
-TOTAL 33, PASS 33, FAIL 0
-SUMMARY 33/33 PASS
+TOTAL 49, PASS 49, FAIL 0
+SUMMARY 49/49 PASS

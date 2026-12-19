@@ -1,12 +1,37 @@
 {
  "backend": "postgresql+pg_trgm",
+ "entry": "dedup.recall.find_duplicate_candidates(lead_id, PgStore)",
  "leads": 10000,
+ "members": 501,
+ "customers": 401,
+ "subjects": 10902,
  "samples": 200,
- "p50_ms": 35.22,
- "p95_ms": 44.04,
- "p99_ms": 48.41,
- "max_ms": 60.77,
- "mean_ms": 28.34,
+ "p50_ms": 35.49,
+ "p95_ms": 47.0,
+ "p99_ms": 52.6,
+ "max_ms": 56.88,
+ "mean_ms": 29.84,
+ "avg_candidates": 53.6,
+ "candidate_types": [
+  "customer",
+  "lead",
+  "member"
+ ],
+ "candidates_by_type": {
+  "lead": 10092,
+  "member": 579,
+  "customer": 50
+ },
+ "needs_ai_total": 1960,
+ "exact_total": 4,
+ "pg_version": "16.15 (Ubuntu 16.15-0ubuntu0.24.04.1)",
  "index_exists_and_usable": true,
- "planner_default_uses_index": false
+ "planner_default_uses_index": false,
+ "index_used_when_forced": false,
+ "index_used_trigram_only": true,
+ "types_covered": [
+  "customer",
+  "lead",
+  "member"
+ ]
 }

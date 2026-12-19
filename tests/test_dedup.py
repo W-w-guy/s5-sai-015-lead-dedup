@@ -1,5 +1,7 @@
 # -*- coding: utf-8 -*-
 """本单专属测试：名称归一、相似度、三级召回与 needs_ai 判定。"""
+import os
+
 import pytest
 
 from dedup import normalize as N
@@ -149,3 +151,78 @@ def test_candidate_shape():
         assert set(x) >= {"candidate_type", "candidate_id", "match_rules",
                           "similarity", "needs_ai", "exact"}
         assert x["candidate_type"] in ("lead", "member", "customer")
+
+
+# ---------------- 2026-12-19 返工：召回走 PgStore（PG16 + pg_trgm） ----------------
+def test_pgstore_has_recall_api():
+    """买家退回意见：上一版 PgStore 只有 connect()，find_duplicate_candidates 只能吃
+    MemoryStore。现在 PgStore 必须提供 get_lead / recall / explain 这几个方法。"""
+    for m in ("get_lead", "recall", "count_targets", "explain", "explain_index_proof"):
+        assert hasattr(S.PgStore, m), m
+
+
+def test_fuzzy_sql_uses_pg_trgm_operator_and_similarity():
+    """模糊段必须用 `%`（可走 GIN）而不是 similarity(...) >= 0.6（函数调用走不了索引）。"""
+    sql = S.SQL_FUZZY
+    assert "norm_name % :q" in sql
+    assert "similarity(s.norm_name, :q)" in sql
+    assert "LIMIT :topn" in sql
+    assert S.FUZZY_TOP_N == 10 and abs(S.FUZZY_THRESHOLD - 0.60) < 1e-9
+    assert "similarity(s.norm_name, :q) >=" not in sql
+
+
+def test_recall_sql_covers_three_subject_types():
+    """召回范围必须含线索、会员企业、已签约客户三类主体。"""
+    for sql in (S.SQL_EXACT, S.SQL_NORM, S.SQL_FUZZY):
+        assert "candidate_type IN ('lead', 'member', 'customer')" in sql, sql
+
+
+def test_find_duplicate_candidates_delegates_to_store_recall():
+    """召回必须走 store.recall(me) —— 否则 PgStore 又会被旁路掉。"""
+    class SpyStore(S.MemoryStore):
+        called = 0
+
+        def recall(self, me):
+            SpyStore.called += 1
+            return super().recall(me)
+
+    st = SpyStore(leads=[_lead(1), _lead(2, credit_code="91%016d" % 1)])
+    c = R.find_duplicate_candidates("L1", st)
+    assert SpyStore.called == 1
+    assert any(R.MATCH_EXACT_CODE in x["match_rules"] for x in c)
+
+
+def test_recall_module_has_no_python_similarity_loop():
+    """recall.py 里不得再残留 N.similarity(...) —— 相似度必须由存储层给（PG 上由 pg_trgm）。"""
+    src = open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+                            "dedup", "recall.py"), encoding="utf-8").read()
+    assert "N.similarity(" not in src
+    assert "store.recall(me)" in src
+
+
+def test_bench_pg_imports_three_types():
+    """PG 压测导入的数据必须有三类主体，否则「召回范围含三类」在压测里体现不出来。"""
+    import sys
+    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    if root not in sys.path:
+        sys.path.insert(0, root)
+    from tools import bench_pg as B
+    leads = [{"id": "L1", "org_id": "O1", "name": "示例云栈科技（华东）有限公司",
+              "credit_code": "91999999MA0000000", "contact_phone_hash": "p1",
+              "contact_email_hash": "m1", "website": "https://www.example-1.com",
+              "deleted_at": None}]
+    others = B.build_other_subjects(leads)
+    assert {r["candidate_type"] for r in others} == {"member", "customer"}
+    ex = [r for r in others if r["credit_code"] == leads[0]["credit_code"]]
+    assert ex, "第 0 条线索必须有同信用代码的会员企业/客户（跨类型 exact 召回）"
+
+
+@pytest.mark.skipif(not os.environ.get("DEDUP_PG_DSN"), reason="需要 DEDUP_PG_DSN 指向已灌数据的 PG16")
+def test_pg_delete_and_recall_live():
+    """真库：PgStore 的 get_lead / recall 在 PG16 + pg_trgm 上跑通，并覆盖三类主体。"""
+    st = S.PgStore(os.environ["DEDUP_PG_DSN"])
+    me = st.get_lead("L000000")
+    assert me and me["id"] == "L000000"
+    c = R.find_duplicate_candidates("L000000", st)
+    assert {x["candidate_type"] for x in c} == {"lead", "member", "customer"}
+    assert any(R.MATCH_EXACT_CODE in x["match_rules"] and x["exact"] for x in c)

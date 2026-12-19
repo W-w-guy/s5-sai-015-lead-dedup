@@ -107,8 +107,28 @@ INJECTIONS = [
      ["verify.py", "--no-pg"], "AC1"),
 
     ("I05", "精确命中不再标记 exact（AC2 召回失败）",
-     lambda r: patch_text(r, "dedup/recall.py", '"exact"] = c["_exact"]', '"exact"] = False'),
+     lambda r: patch_text(r, "dedup/recall.py",
+                          'c["exact"] = bool(c.get("exact"))', 'c["exact"] = False'),
      ["verify.py", "--no-pg"], "AC2"),
+
+    # ---- 2026-12-19 返工新增：PG 下推相关的反向注入（证明这些断言不是摆设） ----
+    ("I08", "PgStore 失去 recall 方法（召回又被旁路回内存版）",
+     lambda r: patch_text(r, "dedup/store.py",
+                          "    def recall(self, me):\n        c = self.conn",
+                          "    def recall_disabled(self, me):\n        c = self.conn"),
+     ["verify.py", "--no-pg"], "PgStore 提供 get_lead / recall / explain"),
+
+    ("I09", "模糊段退回 similarity(...) >= 0.6（函数调用，走不了 GIN 索引）",
+     lambda r: patch_text(r, "dedup/store.py",
+                          "  AND s.norm_name % :q\nORDER BY sim DESC, s.id\nLIMIT :topn",
+                          "  AND similarity(s.norm_name, :q) >= 0.6\nORDER BY sim DESC, s.id\nLIMIT :topn"),
+     ["verify.py", "--no-pg"], "模糊段 SQL 用 pg_trgm"),
+
+    ("I10", "召回 SQL 只覆盖线索一类（丢掉会员企业与已签约客户）",
+     lambda r: patch_text(r, "dedup/store.py",
+                          "_WHERE_SCOPE = \"\"\"\n  AND s.candidate_type IN ('lead', 'member', 'customer')\"\"\"",
+                          "_WHERE_SCOPE = \"\"\"\n  AND s.candidate_type IN ('lead')\"\"\""),
+     ["verify.py", "--no-pg"], "召回 SQL 覆盖三类主体"),
 
     ("I06", "AC2 金标改成写死全 True（反向对照失去判别力）",
      lambda r: patch_text(r, "verify.py",
